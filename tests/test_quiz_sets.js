@@ -504,7 +504,7 @@ const quiet = () => {};
       assert.match(system.content, /Do not offer both RR\/HR = 1\.00 and “no difference”/);
       if (++pciCalls === 1) return reply({questions: [pciItem]});
       virtualTime++;
-      return reply({items: [pciItem]});
+      return reply({items: [{...pciItem, type: "theory"}]});
     },
   }), 0);
   assert.match(pciLogs.join("\n"), /ambiguous;.*"option":2,"figures":\["0\.73"\]/);
@@ -512,6 +512,67 @@ const quiet = () => {};
   assert.match(pciLogs.join("\n"), /got no questions array \(root=object; keys=\["items"\]\)/);
   publishLessons([lesson]);
   console.log("ARNI prompt: potassium threshold is not a regimen; fictional lab concentrations need no regimen citation: OK");
+
+  const afPmid = "42669062";
+  const afQuote = "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).";
+  const afLesson = {...lesson, primary_source: {...lesson.primary_source, pmid: afPmid}, quiz_source_texts: {[afPmid]: [afQuote]}};
+  publishLessons([afLesson]);
+  const afCases = ["Considering the cited analysis", "When discussing trial evidence", "During a clinical review"].map((intro, i) => ({
+    type: "case", pmid: afPmid, excerpt: 1, answer: "A",
+    stem_en: `${intro}, a team reviews antithrombotic therapy after PCI for a patient with atrial fibrillation. Which finding was reported?`,
+    stem_vi: `${["Khi xem xét phân tích", "Khi trao đổi về bằng chứng", "Khi hội chẩn"][i]}, nhóm điều trị xem xét thuốc chống huyết khối sau PCI ở người bệnh rung nhĩ. Phân tích báo cáo kết quả nào?`,
+    options: [
+      {en: "Less intracranial hemorrhage; reported estimate 0.21", vi: "Ít xuất huyết nội sọ hơn; ước lượng được báo cáo là 0,21"},
+      {en: "More intracranial hemorrhage", vi: "Nhiều xuất huyết nội sọ hơn"},
+      {en: "No difference in intracranial hemorrhage", vi: "Không khác biệt về xuất huyết nội sọ"},
+      {en: "The analysis did not report intracranial hemorrhage", vi: "Phân tích không báo cáo xuất huyết nội sọ"},
+    ],
+    explanation_en: "DOAC plus a P2Y12 inhibitor reduced intracranial hemorrhage versus VKA plus DAPT; the reported estimate was 0.21.",
+    explanation_vi: "DOAC kết hợp thuốc ức chế P2Y12 làm giảm xuất huyết nội sọ so với VKA kết hợp DAPT; ước lượng được báo cáo là 0,21.",
+  }));
+  const [afFirst, afSecond, afThird] = afCases;
+  const yieldLogs = [], verified = [];
+  let yieldReplies = 0;
+  virtualTime = 0;
+  assert.equal(await main({root, env, date, now: () => virtualTime, budgetMs: 1, log: m => yieldLogs.push(m),
+    fetchImpl: async (_, request) => {
+      const [system, user] = requestBody(request).messages.map(m => m.content);
+      if (system.startsWith("Independently answer")) {
+        const [index] = afCases.flatMap((item, i) => user.includes(item.stem_en) ? [i] : []);
+        const q = afCases[index];
+        assert.ok(q);
+        assert.ok(user.endsWith(`EN: ${q.explanation_en}\nVI: ${q.explanation_vi}`));
+        verified.push(index);
+        if (index === 2) virtualTime++;
+        return reply({answers: [["A"]], explanations: [{en: true, vi: true, primary: true}]});
+      }
+      assert.match(system, /if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR/);
+      assert.match(system, /omit phrases like "option B is correct", "đáp án B đúng", or "\(B\)"/);
+      switch (++yieldReplies) {
+        case 1: return reply({questions: [
+          {...afFirst, explanation_en: afFirst.explanation_en.slice(0, -1) + ", so option A is correct.",
+            explanation_vi: afFirst.explanation_vi + " Do đó, đáp án (A) đúng."},
+          {...afSecond, explanation_en: afSecond.explanation_en.replace("the reported estimate was", "HR")},
+          {...afThird, explanation_en: afThird.explanation_en + " Hence option B is the correct choice.",
+            explanation_vi: afThird.explanation_vi + " Do đó, đáp án (B) là lựa chọn đúng."},
+        ]});
+        case 2: return reply({items: [null, {...afSecond,
+          explanation_en: afSecond.explanation_en + " Option A is the correct choice.",
+          explanation_vi: afSecond.explanation_vi + " Đáp án A là lựa chọn đúng.",
+        }, {type: "theory"}], warnings: ["partial reply", {type: "case"}]});
+        case 3: return reply(afThird);
+        default: assert.fail("the alternate array and bare object should fill the missing slots");
+      }
+    },
+  }), 1);
+  assert.deepEqual(verified, [0, 1, 2]);
+  assert.match(yieldLogs.join("\n"), /Rejected case item 2: effects;.*hr 0\.21/);
+  assert.match(yieldLogs.join("\n"), /Rejected case item 3: letters/);
+  assert.ok(yieldLogs.includes("Groq case response: recovered 1 from alternate array."));
+  assert.ok(yieldLogs.includes("Groq case response: recovered 1 from bare case object."));
+  assert.ok(CaseQuiz.validateCaseSet(afLesson, read()[id][0]));
+  fs.unlinkSync(setPath);
+  publishLessons([lesson]);
 
   const oversized = fakeGroq(["oversized"], 900);
   const oversizedLogs = [];
@@ -671,6 +732,23 @@ const quiet = () => {};
     }});
   assert.deepEqual(paced.slice(0, 4).map(p => [p.time, p.body.temperature]), [[0, 0.7], [690, 0.7], [10690, 0.2], [10690, 0.7]]);
   assert.deepEqual(paced[2].body, {...paced[1].body, temperature: 0.2}, "JSON retry preserves the request except for temperature");
+  time = 0;
+  const minuteRetries = [];
+  await main({root, env, date: nextDate, log: quiet, now: () => time, wait: async ms => {time += ms;}, budgetMs: 60_000,
+    fetchImpl: async (_, options) => {
+      minuteRetries.push({time, body: requestBody(options)});
+      if (minuteRetries.length === 1) return new Response(JSON.stringify({error: {
+        message: "Rate limit reached on tokens per minute (TPM): Limit 8000, Used 6381, Requested 2488. Please try again in 6.5175s.",
+      }}), {status: 429, headers: {"Retry-After": "7", "x-ratelimit-remaining-tokens": "1619", "x-ratelimit-reset-tokens": "47.857s"}});
+      if (minuteRetries.length === 2) return new Response(JSON.stringify({error: {message: "Please try again in 127.5ms."}}),
+        {status: 429, headers: {"Retry-After": "0.25"}});
+      time = 60_000;
+      return badModel();
+    }});
+  const firstRequestTokens = Math.ceil(Buffer.byteLength(JSON.stringify(minuteRetries[0].body)) / 3);
+  const firstWait = Math.max(7000, Math.min(47857, Math.ceil((Math.max(firstRequestTokens, 2488) - 1619) * 60_000 / 8000 + 500)));
+  assert.deepEqual(minuteRetries.map(call => call.time), [0, firstWait, firstWait + 2000]);
+  assert.deepEqual(minuteRetries.slice(1, 3).map(call => call.body), [minuteRetries[0].body, minuteRetries[0].body]);
   let deadlineCalls = 0;
   await main({root, env, date: nextDate, log: quiet, now: () => 0, budgetMs: 1000,
     wait: async () => assert.fail("a wait past the workflow budget is forbidden"),

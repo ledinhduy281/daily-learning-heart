@@ -65,7 +65,7 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '') {
     'Ask what the study reported for the relevant group, never what will happen to an individual or a hypothetical cohort. ' +
     'Do not substitute mortality for events, or infer an outcome, subgroup effect, or recommendation not stated there. The named endpoints in the stem, correct option, and explanation must agree with each other and the cited result in both languages. ' +
     'For PCI, target lesion failure (thất bại tổn thương đích), target lesion revascularization (tái thông tổn thương đích), and target vessel revascularization (tái thông mạch đích) are distinct. Translate angiography guidance as hướng dẫn bằng chụp mạch and intracoronary imaging guidance as hướng dẫn bằng hình ảnh nội mạch. Never invent a dose. ' +
-    'Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. ' +
+    'Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. Preserve the exact named effect measure; if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR, in both languages. ' +
     'Do not repeat any prior stem. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Use qualitative distractors instead and explain why the correct reasoning follows from the cited excerpt. ' +
     'Provide exactly 4 options. Do not prefix or mention option letters in option text or explanations (never say "Answer A"); only the answer field contains the letter key. Require exactly one defensible answer and use qualitative distractors when needed. ' +
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
@@ -74,7 +74,7 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '') {
     `Fields: type ("case"), pmid ("${pmid}"), excerpt (integer or array of two distinct integers), stem_vi, stem_en, ` +
     'options (four objects with vi and en), answer ("A"-"D"), explanation_vi, explanation_en. ' +
     'Set "excerpt" to the 1-based integer index from the excerpt labels ("excerpt":2 for [2], or "excerpt":[1,3] for [1] and [3]). Do not include a quote field or repeat the source text. ' +
-    'Use standard Vietnamese medical terminology. Do not refer to option letters or claim human review.';
+    'Use standard Vietnamese medical terminology. Explain the clinical finding directly in both languages; omit phrases like "option B is correct", "đáp án B đúng", or "(B)". Do not claim human review.';
 }
 
 function redactError(value, key, limit = 400) {
@@ -116,20 +116,20 @@ function quotaHeaders(response) {
         reset: durationMs(reset) ? reset : null,
       }];
     })),
-    retryAfterSeconds: count(header('retry-after')),
+    retryAfterSeconds: /^\d+(?:\.\d+)?$/.test(header('retry-after') ?? '') ? Number(header('retry-after')) : null,
   };
 }
 
 function rateGate(now, wait, budgetMs) {
   const deadline = now() + budgetMs;
-  let blockedUntil = 0, observedAt = 0;
+  let blockedUntil = 0, observedAt = 0, minuteCapacity = 0;
   const estimates = new Map();
   const quota = {};
   const active = window => quota[window] && (!quota[window].resetAt || quota[window].resetAt > now()) ? quota[window] : {};
   return {
     timeLeft: () => deadline - now(),
     reset() {
-      blockedUntil = observedAt = 0;
+      blockedUntil = observedAt = minuteCapacity = 0;
       estimates.clear();
       for (const window of Object.keys(quota)) delete quota[window];
     },
@@ -137,7 +137,7 @@ function rateGate(now, wait, budgetMs) {
       return (active('tokensDay').remaining ?? Infinity) < tokens ||
         active('requestsDay').remaining === 0;
     },
-    observe(headers, status, stage, message = '') {
+    observe(headers, status, stage, message = '', previousRetries = 0) {
       for (const window of Object.keys(QUOTA_HEADERS)) {
         const {remaining, limit, reset} = headers[window];
         if (remaining === null) continue;
@@ -146,20 +146,24 @@ function rateGate(now, wait, budgetMs) {
         if (window === 'tokensMinute') observedAt = now();
       }
       if (status === 429 && !DAILY_LIMIT_MESSAGE.test(message)) {
+        const tpmLimit = Number(message.match(/\b(?:tokens per minute \(TPM\)|TPM):\s*Limit\s+(\d+)/i)?.[1]);
+        if (tpmLimit) minuteCapacity = tpmLimit;
         const requested = Number(message.match(/\bRequested\s+(\d+)/i)?.[1]);
         if (requested) estimates.set(stage, Math.max(estimates.get(stage) || 0, requested));
         const hint = message.match(/try again in\s+((?:\d+(?:\.\d+)?(?:ms|s|m|h)\s*)+)/i)?.[1];
         const retry = Math.max(headers.retryAfterSeconds * 1000, durationMs(hint));
-        blockedUntil = now() + (retry || durationMs(headers.tokensMinute.reset) || 20_000);
+        const backoff = previousRetries ? 1000 * 2 ** previousRetries : 0;
+        blockedUntil = now() + Math.max(backoff, retry || durationMs(headers.tokensMinute.reset) || 20_000);
       }
     },
     async ready(stage, bytes) {
       const time = now();
       const estimate = Math.max(estimatePromptTokens(bytes), estimates.get(stage) || 0);
-      const {remaining = Infinity, limit: capacity = 0, resetAt = 0} = active('tokensMinute');
+      const {remaining = Infinity, limit, resetAt = 0} = active('tokensMinute');
+      const capacity = limit || minuteCapacity;
       const deficit = estimate - remaining - (time - observedAt) * capacity / 60_000;
       const tokenWait = deficit > 0 && resetAt > time
-        ? Math.min(resetAt - time, capacity ? deficit * 60_000 / capacity : Infinity) : 0;
+        ? Math.min(resetAt - time, capacity ? deficit * 60_000 / capacity + 500 : Infinity) : 0;
       const requests = active('requestsMinute');
       const requestWait = requests.remaining === 0 && requests.resetAt ? requests.resetAt - time : 0;
       const delay = Math.ceil(Math.max(blockedUntil - time, tokenWait, requestWait));
@@ -212,7 +216,7 @@ async function groq({key, model, fetchImpl, log, gate, tokens}, system, user, ma
       try { error = (await response.json())?.error; } catch (_) {}
       const message = typeof error?.message === 'string' ? error.message : '';
       report(`HTTP ${response.status}`, message || response.statusText);
-      gate.observe(quota, response.status, stage, message);
+      gate.observe(quota, response.status, stage, message, limited);
       if (response.status === 429 && DAILY_LIMIT_MESSAGE.test(message)) return DAILY_LIMIT;
       if (response.status === 429) { limited++; continue; }
       if (response.status === 400 && !jsonRetry &&
@@ -292,6 +296,15 @@ function excerptIndex(value) {
   return /^(?:[1-9]\d*|\[[1-9]\d*\]|E[1-9]\d*)$/i.test(label) ? Number(label.replace(/\D/g, '')) : null;
 }
 
+const ANSWER_ASIDE = /(?:^|(?<=[.!?])\s+|\s*[,;]\s*)(?:(?:so |therefore,? |hence |making )?(?:option|choice|answer)\s+(?:\(([A-D])\)|([A-D]))\s+(?:is correct|(?:is )?the (?:correct|right) (?:choice|answer|option))|(?:(?:vì vậy|do đó),?\s+)?(?:đáp án|phương án|lựa chọn)\s+(?:\(([A-D])\)|([A-D]))\s+(?:là )?(?:(?:đáp án|phương án|lựa chọn)\s+)?đúng)[.!]?\s*$/iu;
+
+function stripAnswerAside(text, answer) {
+  if (typeof text !== 'string') return text;
+  const match = text.match(ANSWER_ASIDE);
+  if (!match || match.slice(1).find(Boolean)?.toUpperCase() !== answer || !text.slice(0, match.index).trim()) return text;
+  return text.slice(0, match.index).trimEnd() + (/^\s*[,;]/.test(match[0]) && /\.\s*$/.test(text) ? '.' : '');
+}
+
 function candidateFor(item, excerpts) {
   const indices = [].concat(item?.excerpt).map(excerptIndex);
   if (!indices.length || indices.length > CaseQuiz.MAX_CASE_EXCERPTS || new Set(indices).size !== indices.length ||
@@ -303,6 +316,7 @@ function candidateFor(item, excerpts) {
         !suppliedQuotes.every((q, i) => q === quotes[i])))) return null;
   const citation = quotes.length === 1 ? {quote: quotes[0]} : {quotes};
   const candidate = {...fields, excerpt: indices.length === 1 ? indices[0] : indices, ...citation, ai_generated: true};
+  for (const lang of ['en', 'vi']) candidate[`explanation_${lang}`] = stripAnswerAside(candidate[`explanation_${lang}`], candidate.answer);
   if (Array.isArray(candidate.options)) candidate.options = candidate.options.map(option => {
     const strip = value => typeof value === 'string' ? value.replace(/^\s*(?:\([A-D]\)|[A-D][.):])\s*/, '') : value;
     return option && {vi: strip(option.vi), en: strip(option.en)};
@@ -385,6 +399,19 @@ function logRejected(options, phase, slot, reason, item, ground, received) {
     }), options.key, Infinity)}`);
 }
 
+const isCaseObject = item => item?.type === 'case' && Object.hasOwn(item, 'excerpt');
+
+function recoverQuestions(reply) {
+  if (Array.isArray(reply)) return {questions: reply, shape: 'root array'};
+  if (Object.hasOwn(reply, 'questions')) return {questions: reply.questions};
+  if (isCaseObject(reply)) return {questions: [reply], shape: 'bare case object'};
+  const arrays = Object.values(reply).filter(Array.isArray).map(items => items.filter(isCaseObject)).filter(items => items.length);
+  if (arrays.length === 1) {
+    return {questions: arrays[0], shape: 'alternate array'};
+  }
+  return {};
+}
+
 async function buildCaseSet(ground, excerpts, header, seen, options) {
   const items = Array(CASES_PER_SET).fill(null);
   let pending = items.map((_, slot) => ({slot}));
@@ -398,7 +425,8 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
     const generated = await groq(options, system, user, pending.length * TOKENS_PER_QUESTION, 'case');
     if (generated === DAILY_LIMIT) return {problem: 'daily-limit'};
     if (!generated) return {problem: 'upstream'};
-    const questions = generated.questions;
+    const {questions, shape} = recoverQuestions(generated);
+    if (shape) options.log(`Groq case response: recovered ${questions.length} from ${shape}.`);
     const count = Array.isArray(questions) ? questions.length : null;
     if (count === null) {
       const root = Array.isArray(generated) ? 'array' : typeof generated;
