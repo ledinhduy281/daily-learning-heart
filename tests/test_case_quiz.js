@@ -72,6 +72,19 @@ for (const qualifier of ["xác định hoặc có khả năng", "xác định/c�
 assert.equal(afVerdict({...translated,
   explanation_vi: translated.explanation_vi.replace("chắc chắn/có thể", "xác định"),
 }), "endpoint", "definite alone omits probable");
+const priorStentThrombosis = {...translated,
+  stem_en: translated.stem_en.replace("with atrial fibrillation", "with atrial fibrillation and prior stent thrombosis"),
+  stem_vi: translated.stem_vi.replace("có bệnh rung nhĩ", "có bệnh rung nhĩ và tiền sử huyết khối stent"),
+};
+assert.equal(afVerdict(priorStentThrombosis), "", "vignette history is not the reported endpoint");
+assert.equal(afVerdict({...priorStentThrombosis,
+  stem_en: priorStentThrombosis.stem_en.replace("which outcome", "stent thrombosis"),
+  stem_vi: priorStentThrombosis.stem_vi.replace("nguy cơ tăng lên nào", "nguy cơ huyết khối stent tăng lên"),
+}), "endpoint", "an unqualified study endpoint is not excused by separate prior history");
+assert.equal(afVerdict({...priorStentThrombosis,
+  stem_en: priorStentThrombosis.stem_en.replace("which outcome", "definite/probable stent thrombosis"),
+  stem_vi: priorStentThrombosis.stem_vi.replace("nguy cơ tăng lên nào", "nguy cơ huyết khối stent xác định hoặc có khả năng tăng lên"),
+}), "", "the stem can contain both prior history and the qualified study endpoint");
 assert.equal(afVerdict({...translated, explanation_vi: badTranslation.explanation_vi}), "endpoint");
 assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi.replace(" chắc chắn/có thể", "")}), "endpoint");
 assert.equal(afVerdict({...translated, stem_vi: badTranslation.stem_vi}), "claims");

@@ -198,6 +198,21 @@ const CaseQuiz = (() => {
     });
   }
 
+  const STENT_HISTORY_SUBJECT = {
+    en: /^(?:(?:in|for) )?(?:(?:a|an|the|this) (?:\d+ year old )?(?:patient|man|woman|adult)|he|she)\b/,
+    vi: /^(?:(?:o|voi) )?(?:(?:mot )?benh nhan|(?:ong|ba|anh|co) (?:ay|\d+ tuoi))\b/,
+  };
+  const STENT_HISTORY = {
+    en: wholeWords('(?:history of|prior|previous|past|previously (?:had|experienced|developed)) (?:(?:definite|probable)(?: (?:or |and )?(?:probable|definite))? )?stent thrombosis', 'g'),
+    vi: wholeWords('(?:tien su(?: mac| bi)?|(?:da )?tung (?:mac|bi)|truoc day (?:da )?(?:mac|bi)) huyet khoi (?:trong |o |tai )?stent', 'g'),
+  };
+  function stentOutcomeWords(value, lang) {
+    return value.normalize('NFC').split(PCI_STEM_BOUNDARY[lang]).map(fragment => {
+      const words = claimText(fragment)[lang];
+      return STENT_HISTORY_SUBJECT[lang].test(words) ? words.replace(STENT_HISTORY[lang], ' ') : words;
+    }).join(' ');
+  }
+
   function caseLanguageReason(item) {
     const key = item.options[KEYS.indexOf(item.answer)];
     const excerpts = citedExcerpts(item).map(claimText);
@@ -206,9 +221,13 @@ const CaseQuiz = (() => {
     for (const [index, field] of [...evidence, ...item.options.filter(o => o !== key)].entries()) {
       const en = claimText(field.en).en, vi = claimText(field.vi).vi;
       if (DOAC.en.test(en) !== DOAC.vi.test(vi)) return 'claims';
-      const stentEn = STENT_THROMBOSIS.en.test(en), stentVi = STENT_THROMBOSIS.vi.test(vi);
-      const qualifiedEn = QUALIFIED_STENT_THROMBOSIS.en.test(en), qualifiedVi = QUALIFIED_STENT_THROMBOSIS.vi.test(vi);
-      if (STENT_THROMBOSIS.en.test(vi) || stentEn !== stentVi || qualifiedEn !== qualifiedVi) return 'endpoint';
+      if (STENT_THROMBOSIS.en.test(vi) || STENT_THROMBOSIS.en.test(en) !== STENT_THROMBOSIS.vi.test(vi)) return 'endpoint';
+      if (!STENT_THROMBOSIS.en.test(en)) continue;
+      const [outcomeEn, outcomeVi] = index < 2
+        ? [stentOutcomeWords(field.en, 'en'), stentOutcomeWords(field.vi, 'vi')] : [en, vi];
+      const stentEn = STENT_THROMBOSIS.en.test(outcomeEn), stentVi = STENT_THROMBOSIS.vi.test(outcomeVi);
+      const qualifiedEn = QUALIFIED_STENT_THROMBOSIS.en.test(outcomeEn), qualifiedVi = QUALIFIED_STENT_THROMBOSIS.vi.test(outcomeVi);
+      if (stentEn !== stentVi || qualifiedEn !== qualifiedVi) return 'endpoint';
       if (index >= evidence.length) continue;
       if (stentEn && qualifiedEn !== qualifiedExcerpt) return 'endpoint';
     }
