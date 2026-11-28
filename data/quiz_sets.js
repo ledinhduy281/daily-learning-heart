@@ -747,6 +747,196 @@ window.EBM_QUIZ_SETS = {
      }
     ]
    }
+  ],
+  "ebm-2026-11-29-p4-focused": [
+   {
+    "version": 3,
+    "set_id": "2026-11-29-cases-12b20311cce2",
+    "model": "openai/gpt-oss-120b",
+    "items": [
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.",
+      "answer": "A",
+      "stem_vi": "Bệnh nhân 68 tuổi có bệnh rung nhĩ được thực hiện PCI và được kê thuốc kháng đông DOAC kết hợp với thuốc ức chế P2Y12. Theo phân tích mốc 14 ngày, nghiên cứu báo cáo gì về nguy cơ nhồi máu cơ tim của anh ấy trong giai đoạn sớm sau PCI?",
+      "stem_en": "A 68‑year‑old man with atrial fibrillation undergoes PCI and is prescribed a direct oral anticoagulant (DOAC) combined with a P2Y12 inhibitor. According to the 14‑day landmark analysis, what did the study report about his risk of myocardial infarction in the early phase after PCI?",
+      "explanation_vi": "Phân tích mốc 14 ngày cho thấy nguy cơ nhồi máu cơ tim và tắc mạch stent chắc chắn/khả năng tăng ở bệnh nhân nhận DOAC cộng với thuốc ức chế P2Y12 trong giai đoạn sớm sau PCI (trích đoạn 2).",
+      "explanation_en": "The 14‑day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor in the early phase after PCI (excerpt 2).",
+      "options": [
+       {
+        "vi": "Tăng nguy cơ nhồi máu cơ tim",
+        "en": "Increased risk of myocardial infarction"
+       },
+       {
+        "vi": "Giảm nguy cơ nhồi máu cơ tim",
+        "en": "Decreased risk of myocardial infarction"
+       },
+       {
+        "vi": "Không có sự khác biệt về nguy cơ",
+        "en": "No difference in risk"
+       },
+       {
+        "vi": "Không báo cáo nguy cơ",
+        "en": "Risk not reported"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.",
+      "answer": "A",
+      "stem_vi": "Bệnh nhân 68 tuổi có bệnh rung nhĩ được đưa vào can thiệp mạch vành qua da (PCI) và được kê đơn thuốc kháng đông trực tiếp (DOAC) cộng với ức chế P2Y12. Trong 14 ngày đầu sau PCI, bệnh nhân này có nguy cơ gì so với các chiến lược kháng đông khác?",
+      "stem_en": "A 68‑year‑old patient with atrial fibrillation undergoes percutaneous coronary intervention (PCI) and is prescribed a direct oral anticoagulant (DOAC) plus a P2Y12 inhibitor. In the first 14 days after PCI, what risk does this patient have compared with other anticoagulation strategies?",
+      "explanation_vi": "Phân tích 14‑ngày landmark cho thấy bệnh nhân nhận DOAC cộng với ức chế P2Y12 hoặc VKA cộng với SAPT có nguy cơ tăng nhồi máu cơ tim và xơ vữa tắc mạch đích trong giai đoạn sớm sau PCI, như được trích dẫn ở đoạn 2.",
+      "explanation_en": "The 14‑day landmark analysis demonstrated that patients receiving DOAC plus a P2Y12 inhibitor or VKA plus SAPT had an increased risk of myocardial infarction and definite/probable stent thrombosis in the early phase after PCI, as reported in excerpt 2.",
+      "options": [
+       {
+        "vi": "tăng nguy cơ nhồi máu cơ tim và xơ vữa tắc mạch đích",
+        "en": "increased risk of myocardial infarction and definite/probable stent thrombosis"
+       },
+       {
+        "vi": "không có sự khác biệt về nguy cơ so với các nhóm khác",
+        "en": "no difference in risk compared with other groups"
+       },
+       {
+        "vi": "giảm nguy cơ nhồi máu cơ tim và xơ vữa tắc mạch đích",
+        "en": "decreased risk of myocardial infarction and definite/probable stent thrombosis"
+       },
+       {
+        "vi": "không được báo cáo trong nghiên cứu",
+        "en": "not reported in the study"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "Six trials (10,634 patients) comparing DOAC plus P2Y12 inhibitor (4,083), VKA plus single antiplatelet therapy (SAPT, 1,247), VKA plus DAPT (3,715), and DOAC plus DAPT (1,589) were included.",
+      "answer": "A",
+      "stem_vi": "Trong phân tích tổng hợp sáu thử nghiệm bao gồm bệnh nhân có rung nhĩ thực hiện PCI, chiến lược kháng đông nào đã ghi nhận số lượng bệnh nhân lớn nhất?",
+      "stem_en": "In a pooled analysis of six trials involving patients with atrial fibrillation undergoing PCI, which antithrombotic strategy enrolled the greatest number of patients?",
+      "explanation_vi": "Sáu thử nghiệm bao gồm 10.634 bệnh nhân, trong đó 4.083 được chỉ định DOAC cộng với thuốc ức chế P2Y12, là nhóm lớn nhất trong các chiến lược so sánh (trích đoạn 1).",
+      "explanation_en": "The six trials included 10,634 patients, of whom 4,083 were assigned to DOAC plus P2Y12 inhibitor, the largest group among the compared strategies (excerpt 1).",
+      "options": [
+       {
+        "vi": "DOAC cộng với thuốc ức chế P2Y12",
+        "en": "DOAC plus P2Y12 inhibitor"
+       },
+       {
+        "vi": "VKA cộng với liệu pháp kháng platelet đơn (SAPT)",
+        "en": "VKA plus single antiplatelet therapy (SAPT)"
+       },
+       {
+        "vi": "VKA cộng với liệu pháp kháng platelet kép (DAPT)",
+        "en": "VKA plus dual antiplatelet therapy (DAPT)"
+       },
+       {
+        "vi": "DOAC cộng với DAPT",
+        "en": "DOAC plus DAPT"
+       }
+      ],
+      "ai_generated": true
+     }
+    ]
+   },
+   {
+    "version": 3,
+    "set_id": "2026-11-29-cases-b6229a041b93",
+    "model": "openai/gpt-oss-120b",
+    "items": [
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.",
+      "answer": "A",
+      "stem_vi": "Một bệnh nhân 70 tuổi có bệnh rung nhĩ được thực hiện PCI. Bác sĩ quyết định kê đơn liệu pháp kháng đông kết hợp với ức chế P2Y12. Theo phân tích 14‑ngày, liệu pháp này có liên quan đến nguy cơ tăng lên nào trong giai đoạn sớm sau PCI?",
+      "stem_en": "A 70‑year‑old patient with atrial fibrillation undergoes PCI and is prescribed a direct oral anticoagulant combined with a P2Y12 inhibitor. According to the 14‑day landmark analysis, this regimen is associated with an increased risk of which outcome in the early phase after PCI?",
+      "explanation_vi": "Phân tích 14‑ngày cho thấy bệnh nhân nhận DOAC cộng với ức chế P2Y12 có nguy cơ tăng nhồi máu cơ tim và stent thrombosis trong giai đoạn sớm sau PCI.",
+      "explanation_en": "The 14‑day landmark analysis demonstrated that patients receiving DOAC plus a P2Y12 inhibitor had an increased risk of myocardial infarction (and definite/probable stent thrombosis) in the early phase after PCI.",
+      "options": [
+       {
+        "vi": "Nhồi máu cơ tim",
+        "en": "Myocardial infarction"
+       },
+       {
+        "vi": "Chảy máu nội sọ",
+        "en": "Intracranial hemorrhage"
+       },
+       {
+        "vi": "Tái thông mạch đích",
+        "en": "Target vessel revascularization"
+       },
+       {
+        "vi": "Không có thay đổi nguy cơ",
+        "en": "No change in risk"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).",
+      "answer": "A",
+      "stem_vi": "Trong một phân tích dữ liệu cá nhân, bệnh nhân có rung nhĩ được điều trị bằng DOAC cộng với ức chế P2Y12 sau PCI so với VKA cộng với DAPT cho thấy gì về chảy máu nội sọ?",
+      "stem_en": "In an individual patient data analysis, patients with atrial fibrillation treated with a DOAC plus a P2Y12 inhibitor after PCI compared with VKA plus DAPT showed what regarding intracranial hemorrhage?",
+      "explanation_vi": "Kết quả cho thấy DOAC cộng với ức chế P2Y12 làm giảm chảy máu nội sọ so với VKA cộng với DAPT (ước lượng 0.21, 0.07‑0.64).",
+      "explanation_en": "The findings indicated that DOAC plus a P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (estimate 0.21, 0.07‑0.64).",
+      "options": [
+       {
+        "vi": "Giảm đáng kể so với VKA+DAPT",
+        "en": "Significantly reduced compared with VKA+DAPT"
+       },
+       {
+        "vi": "Tăng đáng kể so với VKA+DAPT",
+        "en": "Significantly increased compared with VKA+DAPT"
+       },
+       {
+        "vi": "Không có sự khác biệt so với VKA+DAPT",
+        "en": "No difference compared with VKA+DAPT"
+       },
+       {
+        "vi": "Không được báo cáo trong nghiên cứu",
+        "en": "Not reported in the study"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "Six trials (10,634 patients) comparing DOAC plus P2Y12 inhibitor (4,083), VKA plus single antiplatelet therapy (SAPT, 1,247), VKA plus DAPT (3,715), and DOAC plus DAPT (1,589) were included.",
+      "answer": "A",
+      "stem_vi": "Trong tổng hợp sáu thử nghiệm, nhóm bệnh nhân nào có số lượng tham gia lớn nhất?",
+      "stem_en": "Across the six trials, which patient group had the largest enrollment?",
+      "explanation_vi": "Nhóm DOAC cộng với ức chế P2Y12 bao gồm 4.083 bệnh nhân, là nhóm lớn nhất trong các nhóm được liệt kê.",
+      "explanation_en": "The DOAC plus P2Y12 inhibitor group comprised 4,083 patients, the largest among the listed groups.",
+      "options": [
+       {
+        "vi": "DOAC + ức chế P2Y12",
+        "en": "DOAC plus P2Y12 inhibitor"
+       },
+       {
+        "vi": "VKA + liệu pháp chống tiểu cầu đơn (SAPT)",
+        "en": "VKA plus single antiplatelet therapy (SAPT)"
+       },
+       {
+        "vi": "VKA + DAPT",
+        "en": "VKA plus DAPT"
+       },
+       {
+        "vi": "DOAC + DAPT",
+        "en": "DOAC plus DAPT"
+       }
+      ],
+      "ai_generated": true
+     }
+    ]
+   }
   ]
  }
 };
