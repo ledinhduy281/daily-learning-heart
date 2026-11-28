@@ -36,6 +36,28 @@ assert.equal(CaseQuiz.rejectReason({...significant, quote: explicitSignificance}
 const explicitNonSignificance = significant.quote + " The reduction was not statistically significant.";
 assert.equal(CaseQuiz.rejectReason({...significant, quote: explicitNonSignificance},
   {...afGround, excerpts: [explicitNonSignificance]}), "claims", "explicit non-significance does not support a positive claim");
+const arniPmid = "43012096";
+const arniQuote = "There was no significant difference in the incidence of hyperkalaemia >5.5 mmol/L between groups, while ARNi were associated with a higher incidence of symptomatic hypotension (RR: 1.54, CI 95%: 1.35-1.76; I2 = 69%; P < .001).";
+const arniCase = {type: "case", pmid: arniPmid, quote: arniQuote, answer: "A",
+  stem_en: "A clinician reviewing ARNI therapy for a patient with heart failure asks what the analysis reported about symptomatic hypotension.",
+  stem_vi: "Bác sĩ xem xét liệu pháp ARNI ở người suy tim và hỏi phân tích ghi nhận gì về hạ huyết áp có triệu chứng.",
+  options: [{en: "No significant difference", vi: "Không có khác biệt có ý nghĩa thống kê"},
+    {en: "Lower rate", vi: "Tỷ lệ thấp hơn"}, {en: "Higher rate", vi: "Tỷ lệ cao hơn"},
+    {en: "Not reported", vi: "Không được báo cáo"}],
+  explanation_en: "There was no significant difference in symptomatic hypotension.",
+  explanation_vi: "Không có khác biệt có ý nghĩa thống kê về hạ huyết áp có triệu chứng."};
+const arniVerdict = item => CaseQuiz.rejectReason(item, {pmid: arniPmid, excerpts: [item.quote]});
+assert.equal(arniVerdict(arniCase), "claims", "hypotension cannot borrow non-significance from hyperkalaemia");
+assert.equal(arniVerdict({...arniCase,
+  stem_en: arniCase.stem_en.replace("symptomatic hypotension", "hyperkalaemia"),
+  stem_vi: arniCase.stem_vi.replace("hạ huyết áp có triệu chứng", "tăng kali máu"),
+  explanation_en: arniCase.explanation_en.replace("symptomatic hypotension", "hyperkalaemia"),
+  explanation_vi: arniCase.explanation_vi.replace("hạ huyết áp có triệu chứng", "tăng kali máu"),
+}), "", "non-significance is explicit for hyperkalaemia");
+assert.equal(arniVerdict({...arniCase,
+  explanation_en: "The analysis reported increased symptomatic hypotension in the ARNI group.",
+  explanation_vi: "Phân tích ghi nhận tăng hạ huyết áp có triệu chứng ở nhóm ARNI.",
+}), "claims", "an endpoint-free keyed claim inherits the study outcome from the stem");
 
 const translated = {...badTranslation,
   stem_vi: badTranslation.stem_vi.replace("liệu pháp kháng đông kết hợp", "thuốc chống đông đường uống trực tiếp kết hợp"),

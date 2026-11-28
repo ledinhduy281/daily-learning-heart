@@ -145,13 +145,55 @@ const CaseQuiz = (() => {
   const SIGNIFICANCE = {
     en: [
       wholeWords('(?<!not )(?<!no )(?<!non )(?<!clinically )(?<!functionally )(?<!hemodynamically )(?<!haemodynamically )(?<!statistically )(?:statistically )?significant(?:ly)?(?!(?: stenosis| lesions?)\\b)|(?:reached|achieved|demonstrated) statistical significance'),
-      wholeWords('(?:not |no |non )(?:statistically )?significant(?:ly)?|(?:did not reach|failed to reach|without) statistical significance'),
+      wholeWords('(?:not |no |non ?)(?:statistically )?significant(?:ly)?|(?:did not reach|failed to reach|without) statistical significance'),
     ],
     vi: [
       wholeWords('(?<!khong )(?<!khong khac biet )(?<!khong co khac biet )co y nghia thong ke|(?<!khong )(?<!khong giam )(?<!khong tang )dang ke'),
-      wholeWords('khong (?:(?:co )?khac biet co y nghia thong ke|co y nghia thong ke|(?:(?:tang|giam) )?dang ke)'),
+      wholeWords('khong (?:(?:(?:co|ghi nhan|tim thay) )?khac biet co y nghia thong ke|co y nghia thong ke|(?:(?:tang|giam) )?dang ke)'),
     ],
   };
+  const SIGNIFICANCE_ENDPOINTS = [
+    ...CLAIMS.filter(([kind]) => /^(?:\w+_mortality|mortality|myocardial_infarction|\w+_stroke|stroke|\w*hospitalization|\w+_cardiovascular_events|cardiovascular_events|primary_cardiovascular_outcome|major_bleeding|bleeding|egfr|kidney_failure|ckd_progression|kidney_decline)$/.test(kind)),
+    ['intracranial_hemorrhage', {en: wholeWords('intracranial (?:h[ae]emorrhage|hemorrhage|bleeding)'), vi: wholeWords('(?:xuat huyet|chay mau) noi so')}],
+    ['hyperkalemia', {en: wholeWords('hyperkala?emia|(?:high|elevated) potassium'), vi: wholeWords('(?:tang|cao) kali(?: mau)?')}],
+    ['hypotension', {en: wholeWords('hypotension|low blood pressure'), vi: wholeWords('ha huyet ap|huyet ap thap')}],
+    ['worsening_renal_function', {en: wholeWords('worsening (?:renal|kidney) function'), vi: wholeWords('chuc nang than xau di')}],
+    ['stent_thrombosis', STENT_THROMBOSIS],
+  ];
+  const SIGNIFICANCE_CLAUSE = /[!?;\r\n]|\.(?!\d)|\b(?:while|whereas|but|however)\b|(?<!\p{L})(?:trong khi|tuy nhiên|nhưng)(?!\p{L})/iu;
+  function significanceEndpoints(words, lang) {
+    const found = new Set(SIGNIFICANCE_ENDPOINTS.filter(([, pattern]) => matchesClaim(pattern, words, lang)).map(([kind]) => kind));
+    for (const [generic, specific] of [
+      ['bleeding', ['intracranial_hemorrhage', 'major_bleeding']],
+      ['mortality', ['cardiac_mortality', 'cardiovascular_mortality', 'all_cause_mortality']],
+      ['stroke', ['ischemic_stroke', 'hemorrhagic_stroke']],
+      ['hospitalization', ['heart_failure_hospitalization']],
+      ['cardiovascular_events', ['major_cardiovascular_events', 'primary_cardiovascular_outcome']],
+    ]) if (specific.some(endpoint => found.has(endpoint))) found.delete(generic);
+    return found;
+  }
+
+  function significancePolarity(words, lang) {
+    const [positive, negative] = SIGNIFICANCE[lang];
+    return [positive.test(words.replace(new RegExp(negative.source, 'g'), ' ')), negative.test(words)];
+  }
+
+  function unsupportedSignificance(item, key, evidence) {
+    const cited = citedExcerpts(item).flatMap(quote => quote.split(SIGNIFICANCE_CLAUSE))
+      .map(claimText).map(words => ({endpoints: significanceEndpoints(words, 'en'), polarity: significancePolarity(words.en, 'en')}));
+    return CLAIM_LANGUAGES.some(lang => {
+      const context = [key[lang], item['stem_' + lang], item['explanation_' + lang]]
+        .map(value => significanceEndpoints(claimText(value), lang)).find(endpoints => endpoints.size);
+      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).map(claimText).some(words => {
+        const polarities = significancePolarity(words[lang], lang);
+        if (!polarities.some(Boolean)) return false;
+        const named = significanceEndpoints(words, lang);
+        const endpoints = named.size ? named : context?.size === 1 ? context : null;
+        return polarities.some((claimed, index) => claimed &&
+          (!endpoints || !cited.some(q => sameSet(q.endpoints, endpoints) && q.polarity[index])));
+      }));
+    });
+  }
 
   function caseLanguageReason(item) {
     const key = item.options[KEYS.indexOf(item.answer)];
@@ -166,11 +208,8 @@ const CaseQuiz = (() => {
       if (STENT_THROMBOSIS.en.test(vi) || stentEn !== stentVi || qualifiedEn !== qualifiedVi) return 'endpoint';
       if (index >= evidence.length) continue;
       if (stentEn && qualifiedEn !== qualifiedExcerpt) return 'endpoint';
-      if (SIGNIFICANCE.en.some((pattern, index) =>
-        (pattern.test(en) || SIGNIFICANCE.vi[index].test(vi)) &&
-        !excerpts.some(q => pattern.test(q.en) || SIGNIFICANCE.vi[index].test(q.vi)))) return 'claims';
     }
-    return '';
+    return unsupportedSignificance(item, key, evidence) ? 'claims' : '';
   }
 
   function grounding(lesson) {
