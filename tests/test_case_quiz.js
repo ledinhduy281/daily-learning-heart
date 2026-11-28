@@ -72,6 +72,11 @@ for (const qualifier of ["xác định hoặc có khả năng", "xác định/c�
 assert.equal(afVerdict({...translated,
   explanation_vi: translated.explanation_vi.replace("chắc chắn/có thể", "xác định"),
 }), "endpoint", "definite alone omits probable");
+for (const verb of ["tăng", "giảm"]) {
+  assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi
+    .replace("huyết khối trong stent chắc chắn/có thể", "huyết khối stent xác định có khả năng " + verb),
+  }), "endpoint", "có khả năng " + verb + " expresses a possible change, not a probable event");
+}
 const priorStentThrombosis = {...translated,
   stem_en: translated.stem_en.replace("with atrial fibrillation", "with atrial fibrillation and prior stent thrombosis"),
   stem_vi: translated.stem_vi.replace("có bệnh rung nhĩ", "có bệnh rung nhĩ và tiền sử huyết khối stent"),

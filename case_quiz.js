@@ -143,7 +143,7 @@ const CaseQuiz = (() => {
   const QUALIFIED_STENT_THROMBOSIS = {
     en: wholeWords('(?:definite (?:or |and )?probable|probable (?:or |and )?definite) stent thrombosis'),
     vi: wholeWords('huyet khoi (?:trong |o |tai )?stent (?:muc do |loai )?(?:' + DEFINITE_STENT_VI +
-      ' (?:hoac |hay |va )?' + PROBABLE_STENT_VI + '|' + PROBABLE_STENT_VI + ' (?:hoac |hay |va )?' + DEFINITE_STENT_VI + ')'),
+      ' (?:hoac|hay|va) ' + PROBABLE_STENT_VI + '|' + PROBABLE_STENT_VI + ' (?:hoac|hay|va) ' + DEFINITE_STENT_VI + ')'),
   };
   const SIGNIFICANCE = {
     en: [
@@ -206,10 +206,11 @@ const CaseQuiz = (() => {
     en: wholeWords('(?:history of|prior|previous|past|previously (?:had|experienced|developed)) (?:(?:definite|probable)(?: (?:or |and )?(?:probable|definite))? )?stent thrombosis', 'g'),
     vi: wholeWords('(?:tien su(?: mac| bi)?|(?:da )?tung (?:mac|bi)|truoc day (?:da )?(?:mac|bi)) huyet khoi (?:trong |o |tai )?stent', 'g'),
   };
-  function stentOutcomeWords(value, lang) {
-    return value.normalize('NFC').split(PCI_STEM_BOUNDARY[lang]).map(fragment => {
-      const words = claimText(fragment)[lang];
-      return STENT_HISTORY_SUBJECT[lang].test(words) ? words.replace(STENT_HISTORY[lang], ' ') : words;
+  function stentOutcomeWords(value, lang, mayContainHistory) {
+    const fragments = mayContainHistory ? value.normalize('NFC').split(PCI_STEM_BOUNDARY[lang]) : [value];
+    return fragments.map(fragment => {
+      const words = claimText(lang === 'vi' ? fragment.replace(/\//g, ' hoặc ') : fragment)[lang];
+      return mayContainHistory && STENT_HISTORY_SUBJECT[lang].test(words) ? words.replace(STENT_HISTORY[lang], ' ') : words;
     }).join(' ');
   }
 
@@ -223,8 +224,8 @@ const CaseQuiz = (() => {
       if (DOAC.en.test(en) !== DOAC.vi.test(vi)) return 'claims';
       if (STENT_THROMBOSIS.en.test(vi) || STENT_THROMBOSIS.en.test(en) !== STENT_THROMBOSIS.vi.test(vi)) return 'endpoint';
       if (!STENT_THROMBOSIS.en.test(en)) continue;
-      const [outcomeEn, outcomeVi] = index < 2
-        ? [stentOutcomeWords(field.en, 'en'), stentOutcomeWords(field.vi, 'vi')] : [en, vi];
+      const outcomeEn = stentOutcomeWords(field.en, 'en', index < 2);
+      const outcomeVi = stentOutcomeWords(field.vi, 'vi', index < 2);
       const stentEn = STENT_THROMBOSIS.en.test(outcomeEn), stentVi = STENT_THROMBOSIS.vi.test(outcomeVi);
       const qualifiedEn = QUALIFIED_STENT_THROMBOSIS.en.test(outcomeEn), qualifiedVi = QUALIFIED_STENT_THROMBOSIS.vi.test(outcomeVi);
       if (stentEn !== stentVi || qualifiedEn !== qualifiedVi) return 'endpoint';
