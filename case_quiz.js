@@ -138,9 +138,12 @@ const CaseQuiz = (() => {
     en: wholeWords('stent thrombosis'),
     vi: wholeWords('huyet khoi (?:trong |o |tai )?stent'),
   };
+  const DEFINITE_STENT_VI = '(?:chac chan|xac dinh)';
+  const PROBABLE_STENT_VI = '(?:co the|co kha nang)';
   const QUALIFIED_STENT_THROMBOSIS = {
     en: wholeWords('(?:definite (?:or |and )?probable|probable (?:or |and )?definite) stent thrombosis'),
-    vi: wholeWords('huyet khoi (?:trong |o |tai )?stent (?:muc do |loai )?(?:chac chan (?:hoac |hay |va )?co the|co the (?:hoac |hay |va )?chac chan)'),
+    vi: wholeWords('huyet khoi (?:trong |o |tai )?stent (?:muc do |loai )?(?:' + DEFINITE_STENT_VI +
+      ' (?:hoac |hay |va )?' + PROBABLE_STENT_VI + '|' + PROBABLE_STENT_VI + ' (?:hoac |hay |va )?' + DEFINITE_STENT_VI + ')'),
   };
   const SIGNIFICANCE = {
     en: [

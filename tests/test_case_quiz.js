@@ -64,6 +64,14 @@ const translated = {...badTranslation,
   explanation_vi: badTranslation.explanation_vi.replace("stent thrombosis", "huyết khối trong stent chắc chắn/có thể"),
 };
 assert.equal(afVerdict(translated), "");
+for (const qualifier of ["xác định hoặc có khả năng", "xác định/có thể", "có khả năng hoặc chắc chắn"]) {
+  assert.equal(afVerdict({...translated,
+    explanation_vi: translated.explanation_vi.replace("trong stent chắc chắn/có thể", "stent " + qualifier),
+  }), "", qualifier);
+}
+assert.equal(afVerdict({...translated,
+  explanation_vi: translated.explanation_vi.replace("chắc chắn/có thể", "xác định"),
+}), "endpoint", "definite alone omits probable");
 assert.equal(afVerdict({...translated, explanation_vi: badTranslation.explanation_vi}), "endpoint");
 assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi.replace(" chắc chắn/có thể", "")}), "endpoint");
 assert.equal(afVerdict({...translated, stem_vi: badTranslation.stem_vi}), "claims");
