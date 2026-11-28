@@ -553,9 +553,13 @@ const quiet = () => {};
           {...afFirst, explanation_en: afFirst.explanation_en.slice(0, -1) + ", so option A is correct.",
             explanation_vi: afFirst.explanation_vi + " Do đó, đáp án (A) đúng."},
           {...afSecond, explanation_en: afSecond.explanation_en.replace("the reported estimate was", "HR")},
-          {...afThird, explanation_en: afThird.explanation_en + " Hence option B is correct."},
+          {...afThird, explanation_en: afThird.explanation_en + " Hence option B is the correct choice.",
+            explanation_vi: afThird.explanation_vi + " Do đó, đáp án (B) là lựa chọn đúng."},
         ]});
-        case 2: return reply({items: [null, afSecond, {type: "theory"}], warnings: ["partial reply", {type: "case"}]});
+        case 2: return reply({items: [null, {...afSecond,
+          explanation_en: afSecond.explanation_en + " Option A is the correct choice.",
+          explanation_vi: afSecond.explanation_vi + " Đáp án A là lựa chọn đúng.",
+        }, {type: "theory"}], warnings: ["partial reply", {type: "case"}]});
         case 3: return reply(afThird);
         default: assert.fail("the alternate array and bare object should fill the missing slots");
       }

@@ -296,7 +296,7 @@ function excerptIndex(value) {
   return /^(?:[1-9]\d*|\[[1-9]\d*\]|E[1-9]\d*)$/i.test(label) ? Number(label.replace(/\D/g, '')) : null;
 }
 
-const ANSWER_ASIDE = /(?:^|(?<=[.!?])\s+|\s*[,;]\s*)(?:(?:so |therefore,? |hence |making )?(?:option|choice|answer)\s+(?:\(([A-D])\)|([A-D]))\s+(?:is correct|the correct choice)|(?:(?:vì vậy|do đó),?\s+)?(?:đáp án|phương án|lựa chọn)\s+(?:\(([A-D])\)|([A-D]))\s+(?:là )?đúng)[.!]?\s*$/iu;
+const ANSWER_ASIDE = /(?:^|(?<=[.!?])\s+|\s*[,;]\s*)(?:(?:so |therefore,? |hence |making )?(?:option|choice|answer)\s+(?:\(([A-D])\)|([A-D]))\s+(?:is correct|(?:is )?the (?:correct|right) (?:choice|answer|option))|(?:(?:vì vậy|do đó),?\s+)?(?:đáp án|phương án|lựa chọn)\s+(?:\(([A-D])\)|([A-D]))\s+(?:là )?(?:(?:đáp án|phương án|lựa chọn)\s+)?đúng)[.!]?\s*$/iu;
 
 function stripAnswerAside(text, answer) {
   if (typeof text !== 'string') return text;
