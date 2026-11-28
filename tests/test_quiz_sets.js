@@ -555,7 +555,7 @@ const quiet = () => {};
           {...afSecond, explanation_en: afSecond.explanation_en.replace("the reported estimate was", "HR")},
           {...afThird, explanation_en: afThird.explanation_en + " Hence option B is correct."},
         ]});
-        case 2: return reply({items: [afSecond]});
+        case 2: return reply({items: [null, afSecond, {type: "theory"}], warnings: ["partial reply", {type: "case"}]});
         case 3: return reply(afThird);
         default: assert.fail("the alternate array and bare object should fill the missing slots");
       }

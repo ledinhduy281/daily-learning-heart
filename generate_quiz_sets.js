@@ -399,12 +399,14 @@ function logRejected(options, phase, slot, reason, item, ground, received) {
     }), options.key, Infinity)}`);
 }
 
+const isCaseObject = item => item?.type === 'case' && Object.hasOwn(item, 'excerpt');
+
 function recoverQuestions(reply) {
   if (Array.isArray(reply)) return {questions: reply, shape: 'root array'};
   if (Object.hasOwn(reply, 'questions')) return {questions: reply.questions};
-  if (reply.type === 'case' && Object.hasOwn(reply, 'excerpt')) return {questions: [reply], shape: 'bare case object'};
-  const arrays = Object.values(reply).filter(Array.isArray);
-  if (arrays.length === 1 && arrays[0].length && arrays[0].every(item => item?.type === 'case')) {
+  if (isCaseObject(reply)) return {questions: [reply], shape: 'bare case object'};
+  const arrays = Object.values(reply).filter(Array.isArray).map(items => items.filter(isCaseObject)).filter(items => items.length);
+  if (arrays.length === 1) {
     return {questions: arrays[0], shape: 'alternate array'};
   }
   return {};
