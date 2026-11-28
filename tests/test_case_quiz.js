@@ -11,6 +11,48 @@ const lesson = scope.window.EBM_BRIEFINGS_DATA.focused_lessons["2"];
 const pmid = lesson.primary_source.pmid;
 const quote = lesson.quiz_source_texts[pmid].find(t => t.includes("hazard ratio"));
 const options = labels => labels.map(t => ({vi: t, en: t}));
+
+const withdrawnNov29 = require("./fixtures/nov29_withdrawn_quiz_sets.json");
+const [[possessive], [badTranslation, significant]] =
+  withdrawnNov29.map(set => set.items);
+const afGround = {pmid: significant.pmid, excerpts: [...new Set(withdrawnNov29.flatMap(set =>
+  set.items.flatMap(CaseQuiz.citedExcerpts)))]};
+const afLesson = {quiz_mode: "source_excerpt", primary_source: {pmid: afGround.pmid},
+  quiz_source_texts: {[afGround.pmid]: afGround.excerpts}};
+const afVerdict = item => CaseQuiz.rejectReason(item, afGround);
+for (const set of withdrawnNov29) assert.equal(CaseQuiz.validateCaseSet(afLesson, set), null, set.set_id);
+assert.deepEqual(withdrawnNov29.map(set => set.items.map(afVerdict)),
+  [["projection", "projection", "application"], ["claims", "claims", "application"]]);
+const withoutSignificance = {...significant, options: significant.options.map(option => ({
+  en: option.en.replace(/^Significantly reduced/, "Reduced"),
+  vi: option.vi.replace(/^Giảm đáng kể/, "Giảm"),
+}))};
+assert.equal(afVerdict(withoutSignificance), "");
+assert.equal(afVerdict({...withoutSignificance, explanation_vi: withoutSignificance.explanation_vi
+  .replace("làm giảm", "làm giảm có ý nghĩa thống kê")}), "claims", "CI excluding 1 does not state significance");
+const explicitSignificance = significant.quote.replace("reduced", "significantly reduced");
+assert.equal(CaseQuiz.rejectReason({...significant, quote: explicitSignificance},
+  {...afGround, excerpts: [explicitSignificance]}), "");
+const explicitNonSignificance = significant.quote + " The reduction was not statistically significant.";
+assert.equal(CaseQuiz.rejectReason({...significant, quote: explicitNonSignificance},
+  {...afGround, excerpts: [explicitNonSignificance]}), "claims", "explicit non-significance does not support a positive claim");
+
+const translated = {...badTranslation,
+  stem_vi: badTranslation.stem_vi.replace("liệu pháp kháng đông kết hợp", "thuốc chống đông đường uống trực tiếp kết hợp"),
+  explanation_vi: badTranslation.explanation_vi.replace("stent thrombosis", "huyết khối trong stent chắc chắn/có thể"),
+};
+assert.equal(afVerdict(translated), "");
+assert.equal(afVerdict({...translated, explanation_vi: badTranslation.explanation_vi}), "endpoint");
+assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi.replace(" chắc chắn/có thể", "")}), "endpoint");
+assert.equal(afVerdict({...translated, stem_vi: badTranslation.stem_vi}), "claims");
+assert.equal(afVerdict({...translated, stem_en: possessive.stem_en}), "projection");
+assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi +
+  " Điều này không phải là ước tính cá nhân. Kết quả cho thấy nguy cơ của ông ấy tăng."}), "projection");
+assert.equal(afVerdict({...translated, explanation_en: translated.explanation_en +
+  " The group result does not establish his risk."}), "");
+assert.equal(afVerdict({...translated, stem_en: "His risk factors include atrial fibrillation; he undergoes PCI with a DOAC plus a P2Y12 inhibitor. Which increased risk did the study report in the treatment group?"}), "");
+assert.equal(afVerdict({...translated, stem_en: "How many patients were enrolled in the trial's DOAC group after undergoing PCI?"}), "application");
+console.log("November 29 regressions: six withdrawn cases rejected; corrected group results accepted: OK");
 const theory = {type: "theory", pmid, quote, answer: "B",
   stem_vi: "Trong STAREE, hazard ratio của biến cố tim mạch chính với atorvastatin là bao nhiêu?",
   stem_en: "In STAREE, what was the hazard ratio for a primary cardiovascular event with atorvastatin?",

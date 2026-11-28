@@ -547,6 +547,8 @@ const quiet = () => {};
         return reply({answers: [["A"]], explanations: [{en: true, vi: true, primary: true}]});
       }
       assert.match(system, /if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR/);
+      assert.match(system, /Never ask for enrollment counts, sample sizes, or which arm enrolled the most or fewest patients/);
+      assert.match(system, /Claim statistical significance only when the excerpt explicitly states it/);
       assert.match(system, /omit phrases like "option B is correct", "đáp án B đúng", or "\(B\)"/);
       switch (++yieldReplies) {
         case 1: return reply({questions: [
