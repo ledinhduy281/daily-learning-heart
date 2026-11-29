@@ -380,6 +380,7 @@ const CaseQuiz = (() => {
   const VIGNETTE_STAGE = /\b(?:stage|grade|giai đoạn|phân độ)\s+\d+(?![\d.,])/giu;
   const VIGNETTE_BP = /\b(?:bp|sbp|(?:systolic )?blood pressure|huyết áp(?: tâm thu)?)\s*(?:of |is |là |[:=]\s*)?\d+(?:\s*\/\s*\d+)?\s*mm\s*hg\b/giu;
   const VIGNETTE_DBP = /\b(?:dbp|diastolic blood pressure|huyết áp tâm trương)\s*(?:of |is |là |[:=]\s*)?\d+\s*mm\s*hg\b/giu;
+  const BP_GOAL = {en: /\b(?:targets?|goals?)\b/, vi: /\bmuc tieu\b/};
   const LAB_CUTOFF = {
     en: /\b(?:below|above|under|over|less than|more than|greater than|at least|at most|eligible|eligibility|qualif\w*|criteri(?:a|on)|cut[- ]?offs?|thresholds?|inclusion|exclusion|requir\w*|defin\w*|must)\b/,
     vi: /\b(?:duoi|tren|nho hon|lon hon|thap hon|cao hon|it nhat|toi da|du dieu kien|dieu kien|tieu chi|nguong|yeu cau|dinh nghia|phai)\b/,
@@ -401,11 +402,11 @@ const CaseQuiz = (() => {
       const groundedLab = /[<>≤≥]/.test(clause) || LAB_CUTOFF[lang].test(worded) || LAB_STUDY[lang].test(worded);
       const hasLab = clause.search(LAB) !== -1;
       const baseline = hasLab && groundedLab ? clause : withoutVignetteBaseline(clause, lang);
-      const checked = vignette ? baseline.replace(VIGNETTE_DBP, (match, offset) => {
-        const before = baseline.slice(0, offset);
-        const words = claimText(before)[lang];
-        return LAB_CUTOFF[lang].test(words) || LAB_STUDY[lang].test(words) || RESULT_STATEMENT.test(before) ? match : ' ';
-      }).replace(VIGNETTE_AGE, ' ').replace(VIGNETTE_STAGE, ' ').replace(VIGNETTE_BP, ' ') : clause;
+      const vignetteText = vignette && !groundedLab && !BP_GOAL[lang].test(worded)
+        ? baseline.replace(VIGNETTE_DBP, (match, offset) => RESULT_STATEMENT.test(baseline.slice(0, offset)) ? match : ' ')
+        : baseline;
+      const checked = vignette ? vignetteText
+        .replace(VIGNETTE_AGE, ' ').replace(VIGNETTE_STAGE, ' ').replace(VIGNETTE_BP, ' ') : clause;
       const withoutNullBound = checked.replace(UPPER_BOUND, (bound, value, offset) => {
         const before = checked.slice(0, offset);
         const after = checked.slice(offset + bound.length);
