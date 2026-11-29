@@ -5,9 +5,9 @@ https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Gu
 
 ## summary
 
-Một người có cả huyết áp tâm thu và tâm trương cao: bằng chứng ủng hộ tới đâu với từng mục tiêu? Khuyến cáo 4 của VA/DoD đặt mục tiêu huyết áp tâm thu (SBP) dưới 130 mmHg để giảm biến cố tim mạch ở người tăng huyết áp, tùy đặc điểm và lựa chọn của từng người (Strong for). Đây là mục tiêu điều trị, không phải ngưỡng chẩn đoán hay chỉ định phải tăng thuốc dựa trên một lần đo.
+Khuyến cáo 4 của VA/DoD đặt mục tiêu huyết áp tâm thu (SBP) dưới 130 mmHg (Strong for); Khuyến cáo 5 gợi ý mục tiêu huyết áp tâm trương (DBP) dưới 90 mmHg ở người tăng huyết áp từ 30 tuổi trở lên (Weak for). Cả hai mục tiêu nhằm giảm biến cố tim mạch ở người tăng huyết áp và tùy đặc điểm và lựa chọn của từng người. Đây là mục tiêu điều trị, không phải ngưỡng chẩn đoán hay chỉ định phải tăng thuốc dựa trên một lần đo.
 
-Khuyến cáo 5 gợi ý điều trị đến huyết áp tâm trương (DBP) dưới 90 mmHg ở người tăng huyết áp từ 30 tuổi trở lên, cũng tùy đặc điểm và lựa chọn của từng người (Weak for). Khuyến cáo 6 đặt một câu hỏi hẹp hơn: có nên nhắm DBP dưới 80 thay vì dưới 90 mmHg hay không? VA/DoD nhận định chưa đủ bằng chứng để khuyến cáo thuận hay chống (Neither for nor against). Hai khuyến cáo không mâu thuẫn: câu hỏi thứ nhất là có nên nhắm dưới 90, câu hỏi thứ hai là có nên nhắm thấp hơn nữa.
+Khuyến cáo 6 của VA/DoD nhận định chưa đủ bằng chứng để khuyến cáo thuận hay chống mục tiêu DBP dưới 80 thay vì dưới 90 mmHg (Neither for nor against). Hai khuyến cáo về DBP không mâu thuẫn: Khuyến cáo 5 gợi ý nhắm dưới 90, còn Khuyến cáo 6 xem xét đích thấp hơn nữa.
 
 Mức độ mạnh của khuyến cáo và độ tin cậy của bằng chứng không phải cùng một điều: nhóm soạn thảo đánh giá độ tin cậy của bằng chứng cho Khuyến cáo 4 là mức vừa, nhưng đưa ra khuyến cáo mạnh vì nhận định lợi ích lớn hơn tác hại ở quần thể tăng huyết áp nói chung. Với DBP, bằng chứng cho cả hai khuyến cáo có độ tin cậy thấp. Block B đặt câu hỏi riêng: trong một phân tích gộp về hạ áp tích cực, bệnh thận mạn (CKD) ảnh hưởng thế nào đến cách đọc lợi ích và tác hại? Phân tích đó không thay thế mục tiêu của guideline.
 
@@ -71,9 +71,9 @@ Tác giả chủ yếu dùng dữ liệu tổng hợp, không có dữ liệu t�
 
 ## summary
 
-When both systolic and diastolic pressure are elevated, how far does the evidence support lowering each? VA/DoD Recommendation 4 sets a systolic blood pressure (SBP) goal below 130 mmHg to reduce cardiovascular events in people with hypertension, depending on their characteristics and preferences (Strong for). This is a treatment goal, not a diagnostic threshold or an instruction to intensify treatment based on one reading.
+VA/DoD Recommendation 4 sets a systolic blood pressure (SBP) goal below 130 mmHg (Strong for); Recommendation 5 suggests a diastolic blood pressure (DBP) goal below 90 mmHg in people aged 30 or older with hypertension (Weak for). Both goals aim to reduce cardiovascular events in people with hypertension and depend on individual characteristics and preferences. These are treatment goals, not diagnostic thresholds or instructions to intensify treatment based on one reading.
 
-Recommendation 5 suggests a diastolic blood pressure (DBP) goal below 90 mmHg in people aged 30 or older with hypertension, again depending on their characteristics and preferences (Weak for). Recommendation 6 asks a narrower question: should the DBP goal be below 80 rather than below 90 mmHg? VA/DoD found insufficient evidence to recommend for or against it (Neither for nor against). The recommendations are not contradictory: the first asks whether to target below 90, and the second asks whether to target lower still.
+VA/DoD Recommendation 6 finds insufficient evidence to recommend for or against a DBP goal below 80 rather than below 90 mmHg (Neither for nor against). The two DBP recommendations are not contradictory: Recommendation 5 suggests a goal below 90, whereas Recommendation 6 considers a still lower goal.
 
 Recommendation strength and confidence in the evidence are not the same: the Work Group judged the evidence for Recommendation 4 to be of moderate quality but made a strong recommendation because it judged benefits to outweigh harms in the general hypertensive population. Confidence in the evidence for both DBP recommendations was low. Block B asks a separate question: in a meta-analysis of intensive lowering, how does chronic kidney disease (CKD) affect the interpretation of benefits and harms? That analysis does not replace the guideline targets.
 
