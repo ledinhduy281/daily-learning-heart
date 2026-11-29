@@ -36,6 +36,8 @@ async function checkFocusedPastedQuestions() {
   const bundle = window.EBM_BRIEFINGS_DATA;
   const pci = bundle.briefings.find(b => b.id === 'ebm-2026-11-28-p3-focused');
   const sandbox = vm.createContext({window, SearchRanking, ClinicalQuiz, CaseQuiz});
+  vm.runInContext(html.slice(html.indexOf("    function isOfficialGuidelineUrl("),
+    html.indexOf("    function renderPrimarySourceRefBox(")), sandbox);
   vm.runInContext(html.slice(html.indexOf('    const CHAT_SYNONYMS = {'), html.indexOf('    const CARDIO_DRUG_MAP = {')), sandbox);
   vm.runInContext(html.slice(html.indexOf('    const SocraticTutor = {'), html.indexOf('    window.SocraticTutor = SocraticTutor;')), sandbox);
   const chat = vm.runInContext(`(${object})`, sandbox);
@@ -152,7 +154,7 @@ async function checkFocusedPastedQuestions() {
     assert.match(markdown, /24[ ,]634/);
     assert.doesNotMatch(markdown, /NNT/);
   }
-  const ckd = Object.values(bundle.focused_lessons).find(b => b.primary_source?.pmid === '42842238');
+  const ckd = Object.values(bundle.focused_lessons).find(b => b.secondary_source?.pmid === '42842238');
   for (const [lang, question, evidence] of [
     ['en', 'How do I calculate absolute benefit using the relative risk of 30% or greater eGFR decline?', /RR 1\.42/],
     ['en', 'What was the relative risk of 30% or higher eGFR decline?', /RR 1\.42/],

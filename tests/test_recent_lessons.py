@@ -27,7 +27,7 @@ class RecentLessonTests(unittest.TestCase):
             1, "fixture-guideline", "guideline", None, None, "VA/DoD guideline fixture", "", "2026-10-27",
             ("Khuyến cáo thử nghiệm", "Guideline fixture"), source_url=GUIDELINE_PDF, issuer="VA/DoD",
             version="v5.0, 2026", guideline_lines=(line,) if with_excerpt else (),
-            secondary_source=SOURCES[1] if with_secondary else None,
+            secondary_source=recent_lessons.CKD_META_ANALYSIS if with_secondary else None,
         )
         header = GUIDELINE_PDF + ("\n42842238" if with_secondary else "")
         body = ""
@@ -116,12 +116,21 @@ class RecentLessonTests(unittest.TestCase):
             with self.subTest(pid=pillar["id"]):
                 validate_lesson(lesson, pillar, "2026-11-26")
                 source = lesson["primary_source"]
-                self.assertEqual([a["pmid"] for a in lesson["pubmed_anchors"]], [source["pmid"]])
+                if "source_url" in source:
+                    self.assertEqual(lesson["pubmed_anchors"][0]["url"], GUIDELINE_PDF)
+                else:
+                    self.assertEqual([a["pmid"] for a in lesson["pubmed_anchors"]], [source["pmid"]])
                 for field in ("part1_vi_markdown", "part2_en_markdown"):
                     block_a, block_b = lesson[field].split("## Block B")
-                    for block in (block_a, block_b):
-                        self.assertIn(f"https://pubmed.ncbi.nlm.nih.gov/{source['pmid']}/", block)
-                        self.assertIn(f"https://doi.org/{source['doi']}", block)
+                    if "source_url" in source:
+                        self.assertIn(GUIDELINE_PDF, block_a)
+                        self.assertNotIn(GUIDELINE_PDF, block_b)
+                    else:
+                        self.assertIn(source["url"], block_a)
+                        self.assertIn(f"https://doi.org/{source['doi']}", block_a)
+                    b_source = lesson.get("secondary_source", source)
+                    self.assertIn(f"https://pubmed.ncbi.nlm.nih.gov/{b_source['pmid']}/", block_b)
+                    self.assertIn(f"https://doi.org/{b_source['doi']}", block_b)
                 for key in ("vi", "en"):
                     self.assertTrue(all(lesson["teaching"][key][s] for s in recent_lessons.SECTIONS))
         templates = build_recent_templates(PILLARS)
@@ -293,12 +302,17 @@ class RecentLessonTests(unittest.TestCase):
                     self.assertIn("> " + excerpt["text"], block_b.replace(r"\[", "[").replace(r"\]", "]"))
         self.assertTrue(lesson["quiz_items"])
 
-    def test_intensive_bp_ckd_walkthrough_keeps_depth_in_block_a(self):
+    def test_va_dod_walkthrough_keeps_depth_in_block_a_and_ckd_in_block_b(self):
         lesson = build_recent_lesson(PILLARS[0], "2026-11-26")
-        self.assertEqual(lesson["primary_source"]["pmid"], "42842238")
-        self.assertEqual(lesson["primary_source"]["doi"], "10.1001/jamacardio.2026.4445")
-        for lang, field, mechanism in (("vi", "part1_vi_markdown", "Vì sao huyết áp thấp hơn bảo vệ tim nhưng làm eGFR giảm"),
-                                       ("en", "part2_en_markdown", "Why lower pressure protects the heart yet lowers eGFR")):
+        self.assertEqual(lesson["primary_source"]["source_url"], GUIDELINE_PDF)
+        self.assertEqual(lesson["primary_source"]["version"], "v5.0, 2026")
+        self.assertEqual(lesson["secondary_source"]["pmid"], "42842238")
+        self.assertEqual(lesson["secondary_source"]["doi"], "10.1001/jamacardio.2026.4445")
+        self.assertEqual([(e["recommendation"], e["strength"], e["locator"]) for e in lesson["source_excerpts"]],
+                         [(4, "Strong for", "p. 33"), (5, "Weak for", "p. 35"), (6, "Neither for nor against", "p. 36")])
+        self.assertEqual([i["answer"] for i in lesson["quiz_items"]], ["130", "30", "80"])
+        for lang, field, mechanism in (("vi", "part1_vi_markdown", "Vì sao tâm thu và tâm trương cần đọc riêng"),
+                                       ("en", "part2_en_markdown", "Why systolic and diastolic targets need separate evidence")):
             with self.subTest(lang=lang):
                 notes = lesson["teaching"][lang]
                 self.assertEqual(tuple(notes), recent_lessons.DEPTH_SECTIONS)
@@ -356,15 +370,16 @@ class RecentLessonTests(unittest.TestCase):
             lesson = build_recent_lesson(pillar, "2026-11-26")
             source = lesson["primary_source"]
             with self.subTest(pid=pillar["id"]):
-                if source["kind"] == "guideline":
+                if source["kind"] == "guideline" and "source_url" not in source:
                     self.assertEqual(lesson["quiz_items"], [])
                     self.assertEqual(lesson["quiz_status"], "awaiting_physician_excerpts")
                     self.assertEqual(lesson["source_excerpts"], [])
                     continue
-                texts = lesson["quiz_source_texts"][source["pmid"]]
+                identity = "source_url" if "source_url" in source else "pmid"
+                texts = lesson["quiz_source_texts"][source[identity]]
                 self.assertEqual(texts, [e["text"] for e in lesson["source_excerpts"]])
                 for item in lesson["quiz_items"]:
-                    self.assertEqual(item["pmid"], source["pmid"])
+                    self.assertEqual(item[identity], source[identity])
                     self.assertIn(item["quote"], texts)
                     self.assertEqual(item["quote"][item["start"]:item["start"] + len(item["answer"])], item["answer"])
 
@@ -637,7 +652,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_matches_the_requested_risk_endpoint(self):
         import fetch_daily_ebm as app
-        lesson = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"]["pmid"] == "42842238")
+        lesson = build_recent_templates(PILLARS)["1"]
         for lang, question, expected in (
             ("en", "What was the relative risk of kidney failure from intensive blood pressure lowering in CKD?", "kidney failure (RR 0.97"),
             ("vi", "Nguy cơ tương đối của suy thận khi hạ huyết áp tích cực ở CKD là bao nhiêu?", "suy thận (RR 0,97"),
@@ -673,7 +688,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_finds_total_enrollment_before_arm_counts(self):
         import fetch_daily_ebm as app
-        lesson = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"]["pmid"] == "43020520")
+        lesson = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"].get("pmid") == "43020520")
         for lang, question in (
             ("en", "How many participants were included in the BPROAD cognitive ancillary study?"),
             ("en", "How many BPROAD cognitive study participants were randomized across both groups?"),
@@ -694,7 +709,7 @@ class RecentLessonTests(unittest.TestCase):
             with self.subTest(lang=lang):
                 answer, _ = app._compose_deterministic_ebm_answer(question + "\nA. First\nB. Second\nC. Third\nD. Fourth", [lesson], [], lang)
                 self.assertIn(expected, answer)
-        poet = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"]["pmid"] == "42663314")
+        poet = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"].get("pmid") == "42663314")
         for lang, question, expected in (
             ("en", "How many patients were assigned to the tailored arm in POET II?", "255 tailored"),
             ("vi", "POET II có bao nhiêu người được phân vào nhóm điều chỉnh?", "255 điều chỉnh"),
@@ -722,7 +737,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_keeps_reported_absolute_and_relative_risk_together(self):
         import fetch_daily_ebm as app
-        lesson = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"]["pmid"] == "42842238")
+        lesson = build_recent_templates(PILLARS)["1"]
         for lang, question, rr, absolute in (
             ("en", "What was the absolute risk reduction and relative risk of cardiovascular events from intensive blood pressure lowering?", "RR 0.85", "4.3 events per 1000 person-years"),
             ("en", "What absolute risk reduction and relative risk of cardiovascular events did the authors calculate?", "RR 0.85", "4.3 events per 1000 person-years"),
