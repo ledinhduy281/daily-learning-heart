@@ -264,6 +264,20 @@ for (const source of [...bundle.briefings, ...Object.values(bundle.focused_lesso
 const local = ClinicalQuiz.sourceCourse(today);
 assert.equal(local.items.length, 3);
 assert.ok(local.items.every(q => !q.ai_generated && today.quiz_source_texts[q.source_url].includes(q.quote)));
+const legacyOfflineKey = `${today.id}#offline-theory`;
+tutor.store[legacyOfflineKey] = {course: {compact: true, stage: "mastered"}};
+assert.notEqual(tutor.sessionKey(1, today), legacyOfflineKey);
+assert.equal(tutor.getSession(1, today).started, false, "VA/DoD must not inherit a passed CKD assessment");
+const stable = bundle.focused_lessons["8"];
+const stableKey = `${stable.id}#offline-theory`;
+tutor.store[stableKey] = {course: {compact: true, stage: "mastered"}};
+assert.equal(tutor.getSession(8, stable).started, true, "unchanged PMID lessons keep their offline progress");
+const replacementPmid = "12345678";
+const replacement = {...stable, primary_source: {...stable.primary_source, pmid: replacementPmid},
+  quiz_items: stable.quiz_items.map(q => ({...q, pmid: replacementPmid})),
+  quiz_source_texts: {[replacementPmid]: stable.quiz_source_texts[stable.primary_source.pmid]}};
+assert.notEqual(tutor.sessionKey(8, replacement), stableKey);
+assert.equal(tutor.getSession(8, replacement).started, false, "replacing a PMID must also isolate offline progress");
 App.selected = today;
 App.currentLang = "vi";
 const legacyTheory = {started: true, answered_count: 2, correct_count: 1,
