@@ -99,17 +99,24 @@ CKD_META_ANALYSIS = _source(
      "Intensive blood pressure lowering with and without chronic kidney disease: meta-analysis"),
 )
 
+VADOD_HTN_URL = "https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf"
+VADOD_HTN_NAME = "VA/DoD Clinical Practice Guideline for the Diagnosis and Treatment of Hypertension in Primary Care"
+VADOD_HTN_VERSION = "v5.0, 2026"
+VADOD_SBP_RECOMMENDATION = {
+    "recommendation": 4, "strength": "Strong for", "locator": "p. 33",
+    "text": "For individuals with hypertension, we recommend treating to a target systolic blood pressure goal of <[[130]] mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences.",
+}
+
 SOURCES = {s["pillar_id"]: s for s in (
     _source(1, "va-dod-hypertension-goals", "guideline", None, None,
-            "VA/DoD Clinical Practice Guideline for the Diagnosis and Treatment of Hypertension in Primary Care",
+            VADOD_HTN_NAME,
             "", "2026-10-27",
             ("Mục tiêu huyết áp theo VA/DoD: đọc riêng tâm thu và tâm trương",
              "VA/DoD blood pressure goals: reading systolic and diastolic targets separately"),
-            source_url="https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf",
-            issuer="VA/DoD", version="v5.0, 2026", secondary_source=CKD_META_ANALYSIS,
+            source_url=VADOD_HTN_URL,
+            issuer="VA/DoD", version=VADOD_HTN_VERSION, secondary_source=CKD_META_ANALYSIS,
             guideline_lines=(
-                {"recommendation": 4, "strength": "Strong for", "locator": "p. 33",
-                 "text": "For individuals with hypertension, we recommend treating to a target systolic blood pressure goal of <[[130]] mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences."},
+                VADOD_SBP_RECOMMENDATION,
                 {"recommendation": 5, "strength": "Weak for", "locator": "p. 35",
                  "text": "For individuals ≥[[30]] years old with hypertension, we suggest treating to a target diastolic blood pressure goal of <90mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences. (See Recommendation 6)"},
                 {"recommendation": 6, "strength": "Neither for nor against", "locator": "p. 36",

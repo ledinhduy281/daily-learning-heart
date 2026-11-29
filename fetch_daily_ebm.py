@@ -2688,7 +2688,8 @@ def answer_ebm_chat_query(req_data: dict) -> dict:
     primary = top_briefings[0]
 
     pubmed_hits: list[dict] = []
-    if include_pubmed and not (primary.get("primary_source") or {}).get("source_url"):
+    source = primary.get("primary_source") or (primary.get("guideline_evolution") or {}).get("current_guideline") or {}
+    if include_pubmed and not source.get("source_url"):
         pm_query = _build_pubmed_chat_query(search_query, primary)
         pubmed_hits = _fetch_pubmed_with_abstracts(pm_query, max_results=2, question=search_query)
 

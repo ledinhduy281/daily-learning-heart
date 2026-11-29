@@ -15,7 +15,7 @@ from focused_lessons import (
     _citation_url, build_focused_lesson, focused_markdown, select_guideline,
 )
 from focused_teaching import PEARL_SECTIONS, SECTION_KEYS
-from pipeline.lesson_generation import CURATED, CURATED_LABELS, LICENSED, _append_markdown
+from pipeline.lesson_generation import CURATED, CURATED_LABELS, LICENSED, OFFICIAL, _append_markdown
 from pipeline.lesson_sources import LICENSES
 from recent_lessons import (
     DEPTH_SECTIONS, GRADE_STRENGTHS, RECENT_LESSON_VERSION, RECENT_START_DATE, SECTIONS as RECENT_SECTIONS,
@@ -67,8 +67,10 @@ def _recorded_wording(supplied, fields):
 
 def _validate_teaching(lesson, guideline, evidence):
     notes = lesson.get("teaching")
-    _require(isinstance(notes, dict) and set(notes) == {"guideline_pmid", "trial_pmid", "vi", "en"}
-             and notes["guideline_pmid"] == guideline["pmid"] and notes["trial_pmid"] == evidence["pmid"],
+    identity = "source_url" if "source_url" in guideline else "pmid"
+    key = f"guideline_{identity}"
+    _require(isinstance(notes, dict) and set(notes) == {key, "trial_pmid", "vi", "en"}
+             and notes[key] == guideline[identity] and notes["trial_pmid"] == evidence["pmid"],
              "The walkthrough must match the cited guideline and study")
     for lang, minimum in (("vi", 1050), ("en", 420)):
         sections = notes[lang]
@@ -87,24 +89,34 @@ def _validate_teaching(lesson, guideline, evidence):
 
 def _recorded_sources(lesson, evolution, evidence):
     guideline = evolution.get("current_guideline") or {}
+    url_only = "source_url" in guideline
+    identity = "source_url" if url_only else "pmid"
+    fields = {"kind", "issuer", "version", "source_url"} if url_only else {"pmid", "doi"}
     _require(set(evolution) == {"current_guideline", "recommendation_id", "recommendation_vi", "recommendation_en"}
-             and set(guideline) == {"name", "society", "year", "pmid", "doi"}
+             and set(guideline) == {"name", "society", "year"} | fields
              and guideline["society"] in GUIDELINE_SOCIETIES and not lesson.get("live_crawled_guidelines"),
              "Block A must contain exactly one approved primary guideline and recommendation")
     _recorded_wording(evolution, ("recommendation_id", "recommendation_vi", "recommendation_en"))
     _recorded_wording(guideline, ("name", "year"))
-    _require_citation_identifier(guideline)
-    _require(evidence and evidence.get("guideline_pmid") == guideline["pmid"]
+    if url_only:
+        _require(guideline.get("society") == "VA/DoD" and _official_guideline(guideline)
+                 and lesson.get("verified_step0") is False, "A URL-only guideline must cite the official VA/DoD PDF")
+        _recorded_wording(guideline, ("version",))
+    else:
+        _require_citation_identifier(guideline)
+    _require(evidence and evidence.get(f"guideline_{identity}") == guideline[identity]
+             and (not url_only or "guideline_pmid" not in evidence)
              and evidence.get("recommendation_id") == evolution["recommendation_id"]
              and not lesson.get("landmark_trials")
-             and not any(guideline[key] and evidence.get(key) == guideline[key] for key in ("pmid", "doi")),
+             and not any(guideline.get(key) and evidence.get(key) == guideline[key] for key in ("pmid", "doi")),
              "Block B evidence does not match the recorded recommendation")
     _recorded_wording(evidence, ("name", "journal", "result", *(f"{field}_{lang}"
                        for field in ("population", "supports", "limits") for lang in ("vi", "en"))))
     citations = []
     _require_citation_identifier(evidence)
     for source in (guideline, evidence):
-        citations.append({"title": source["name"], "pmid": source["pmid"], "doi": source["doi"],
+        citations.append(source_anchor(source) if source is guideline and url_only else
+                         {"title": source["name"], "pmid": source["pmid"], "doi": source["doi"],
                           "url": _citation_url(source["pmid"], source["doi"])})
     anchors = lesson.get("pubmed_anchors")
     _require(isinstance(anchors, list) and anchors[:2] == citations and len(anchors) in {2, 3},
@@ -121,6 +133,23 @@ def _recorded_sources(lesson, evolution, evidence):
 
 
 _RECENT_CITATION_FIELDS = {"id", "kind", "label", "name", "online_date", "url"}
+
+
+def _official_guideline(source):
+    return (source.get("kind") == "guideline" and source.get("issuer") == "VA/DoD"
+            and isinstance(source.get("source_url"), str)
+            and re.fullmatch(r"https://www\.healthquality\.va\.gov/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.pdf",
+                             source["source_url"]))
+
+
+def _verbatim_guideline_excerpt(excerpt):
+    _require(set(excerpt) == {"kind", "source_url", "url", "text", "strength", "recommendation", "locator"}
+             and excerpt["kind"] == "guideline_verbatim" and excerpt["strength"] in GRADE_STRENGTHS
+             and type(excerpt["recommendation"]) is int and excerpt["recommendation"] > 0,
+             "Verbatim guideline lines need a recommendation number and GRADE strength")
+    _recorded_wording(excerpt, ("locator",))
+    _require(re.fullmatch(r"p\. [1-9][0-9]*", excerpt["locator"]),
+             "Verbatim guideline lines need a PDF page locator (p. N)")
 
 
 def _recent_pubmed_citation(source):
@@ -146,10 +175,7 @@ def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
              "Wrong primary-source freshness window")
     if url_only:
         _require(set(citation) == _RECENT_CITATION_FIELDS | {"source_url", "issuer", "version"}
-                 and source["kind"] == "guideline" and source["issuer"] == "VA/DoD"
-                 and isinstance(source["source_url"], str)
-                 and re.fullmatch(r"https://www\.healthquality\.va\.gov/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.pdf",
-                                  source["source_url"])
+                 and _official_guideline(source)
                  and source["url"] == citation_url(source) and lesson.get("verified_step0") is False,
                  "A URL-only guideline must cite the official VA/DoD PDF")
         _recorded_wording(source, ("name", "version"))
@@ -193,13 +219,7 @@ def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
         _require(isinstance(excerpt, dict) and excerpt.get(identity) == source[identity] and excerpt.get("url") == source["url"]
                  and isinstance(excerpt.get("text"), str) and excerpt["text"].strip(), "Excerpt is linked to the wrong source")
         if url_only:
-            _require(set(excerpt) == {"kind", "source_url", "url", "text", "strength", "recommendation", "locator"}
-                     and excerpt["kind"] == "guideline_verbatim" and excerpt["strength"] in GRADE_STRENGTHS
-                     and type(excerpt["recommendation"]) is int and excerpt["recommendation"] > 0,
-                     "Verbatim guideline lines need a recommendation number and GRADE strength")
-            _recorded_wording(excerpt, ("locator",))
-            _require(re.fullmatch(r"p\. [1-9][0-9]*", excerpt["locator"]),
-                     "Verbatim guideline lines need a PDF page locator (p. N)")
+            _verbatim_guideline_excerpt(excerpt)
         elif excerpt.get("kind") == "physician_entered":
             _require(set(excerpt) == {"kind", "pmid", "url", "text", "class", "level", "locator"}
                      and all(isinstance(excerpt[key], str) and excerpt[key].strip() for key in ("class", "level", "locator")),
@@ -247,6 +267,9 @@ def validate_lesson(lesson, pillar, lesson_date, *, recorded=False, fallback=Fal
              "Lesson does not match the scheduled pillar and date")
     evolution = dict(lesson.get("guideline_evolution") or {})
     recommendation = evolution.pop("licensed_recommendation", None)
+    guideline = evolution.get("current_guideline") or {}
+    url_only = "source_url" in guideline
+    source_excerpts = lesson.get("source_excerpts", [])
     evidence = dict(lesson.get("supporting_evidence") or {})
     excerpts = evidence.pop("licensed_excerpts", {})
     if recorded:
@@ -258,19 +281,34 @@ def validate_lesson(lesson, pillar, lesson_date, *, recorded=False, fallback=Fal
                  "Block A must contain exactly one approved primary guideline and recommendation")
         _require(lesson.get("pubmed_anchors") == canonical["pubmed_anchors"],
                  "Missing, extra, or mismatched lesson citation")
-        _require_citation_identifier(evolution["current_guideline"])
+        if url_only:
+            _require(_official_guideline(guideline) and lesson.get("verified_step0") is False
+                     and source_excerpts == canonical["source_excerpts"], "Verbatim guideline excerpts do not match the approved source")
+        else:
+            _require_citation_identifier(guideline)
         _require(evidence and evidence == canonical.get("supporting_evidence") and not lesson.get("landmark_trials"),
                  "Block B evidence does not match the approved recommendation, population, and limits")
         _require_citation_identifier(evidence)
     if fallback or lesson_date >= TEACHING_START_DATE or "teaching" in lesson:
         _require(type(lesson.get("lesson_version")) is int and lesson["lesson_version"] >= TEACHING_MIN_VERSION,
                  "Daily lesson is missing the in-depth edition")
-        _validate_teaching(lesson, evolution["current_guideline"], evidence)
+        _validate_teaching(lesson, guideline, evidence)
         if not recorded:
             _require(lesson["teaching"] == canonical.get("teaching"),
                      "Walkthrough does not match the approved editorial catalog")
+    if url_only:
+        _require(recommendation is None and isinstance(source_excerpts, list) and len(source_excerpts) == 1,
+                 "Expected one verbatim guideline recommendation")
+        excerpt = source_excerpts[0]
+        _require(isinstance(excerpt, dict) and excerpt.get("source_url") == excerpt.get("url") == guideline["source_url"]
+                 and isinstance(excerpt.get("text"), str) and excerpt["text"].strip(), "Excerpt is linked to the wrong source")
+        _verbatim_guideline_excerpt(excerpt)
+        _require(lesson.get("quiz_source_texts") == {guideline["source_url"]: [excerpt["text"]]},
+                 "Quiz must use the verbatim guideline excerpt")
+    else:
+        _require(not source_excerpts, "Unexpected verbatim guideline excerpt")
     if recommendation is not None:
-        _excerpt(recommendation, evolution["current_guideline"], "recommendation")
+        _excerpt(recommendation, guideline, "recommendation")
         if not recorded:
             approved = select_guideline(pid)
             _require(recommendation["text"] == evolution["recommendation_en"]
@@ -290,7 +328,8 @@ def validate_lesson(lesson, pillar, lesson_date, *, recorded=False, fallback=Fal
                  and recommendation is None and not excerpts, "Fallback must be a curated lesson template")
     else:
         _require(provenance.get("block_a") == {
-            "summary_vi": CURATED, "summary_en": CURATED, "recommendation_excerpt": LICENSED if recommendation else None,
+            "summary_vi": CURATED, "summary_en": CURATED,
+            "recommendation_excerpt": OFFICIAL if url_only else LICENSED if recommendation else None,
         } and provenance.get("block_b") == {
             "population_vi": CURATED, "population_en": CURATED, "supports": CURATED,
             "limits": CURATED, "result": CURATED, "excerpts": {key: LICENSED for key in excerpts},
@@ -323,6 +362,7 @@ def validate_lesson(lesson, pillar, lesson_date, *, recorded=False, fallback=Fal
             canonical[f"disclaimer_{lang}"] = lesson[f"disclaimer_{lang}"]
             canonical[field] = focused_markdown({"guideline_evolution": evolution, "supporting_evidence": evidence,
                                                 "teaching": lesson.get("teaching"),
+                                                "source_excerpts": source_excerpts,
                                                 f"disclaimer_{lang}": lesson[f"disclaimer_{lang}"]}, lang, safety)
         if not fallback:
             _append_markdown(canonical, lang, recommendation, excerpts)

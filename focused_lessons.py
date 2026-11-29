@@ -5,20 +5,24 @@ import datetime
 from focused_evidence import EVIDENCE
 from focused_quiz import build_source_quiz
 from focused_teaching import EVIDENCE_SECTIONS, GUIDELINE_SECTIONS, load_teaching, pearls_markdown, teaching_markdown
+from recent_lessons import (VADOD_HTN_NAME, VADOD_HTN_URL, VADOD_HTN_VERSION, VADOD_SBP_RECOMMENDATION,
+                            citation_line, excerpt_markdown, quiz_passages, source_anchor, source_excerpts)
 
 # Organization prefixes apply to guidelines, not to evidence about a recommendation.
 SOURCE_PRIORITY = ("guideline", "systematic_review_meta_analysis", "landmark_rct",
                    "real_world_cohort_registry", "expert_consensus")
-GUIDELINE_SOCIETIES = {"ESC", "ESC/EAS", "ESC/ERS", "ACC/AHA", "AHA/ACC/HFSA"}
+GUIDELINE_SOCIETIES = {"ESC", "ESC/EAS", "ESC/ERS", "ACC/AHA", "AHA/ACC/HFSA", "VA/DoD"}
 
 LESSONS = {
     1: [{
         "recommendation_id": "sbp-target",
-        "guideline": ("ESC", 2024, "39210715", "10.1093/eurheartj/ehae178",
-                      "2024 ESC Guidelines for the management of elevated blood pressure and hypertension"),
+        "guideline": ("VA/DoD", 2026, None, None, VADOD_HTN_NAME),
+        "source_url": VADOD_HTN_URL,
+        "version": VADOD_HTN_VERSION,
+        "guideline_lines": (VADOD_SBP_RECOMMENDATION,),
         "title": ("Huyết áp tâm thu khi điều trị: mục tiêu và khả năng dung nạp", "On-treatment systolic blood pressure: target and tolerability"),
-        "recommendation": ("ESC hướng đến huyết áp tâm thu 120–129 mmHg khi điều trị nếu dung nạp được. Khả năng dung nạp là điều kiện, không phải chi tiết tùy chọn.",
-                           "ESC recommends an on-treatment systolic blood pressure target of 120–129 mmHg if tolerated. Tolerability is part of the recommendation."),
+        "recommendation": ("VA/DoD khuyến cáo đích huyết áp tâm thu dưới 130 mmHg ở người tăng huyết áp để giảm biến cố tim mạch bất lợi, tùy đặc điểm và lựa chọn của từng người.",
+                           "VA/DoD recommends a systolic blood pressure goal below 130 mmHg in people with hypertension to reduce adverse cardiovascular outcomes, depending on individual characteristics and preferences."),
     }],
     2: [{
         "recommendation_id": "bempedoic-statin-intolerance",
@@ -120,17 +124,19 @@ def source_priority(kind):
 
 def select_guideline(pillar_id):
     eligible = [lesson for lesson in LESSONS[pillar_id] if lesson["guideline"][0] in GUIDELINE_SOCIETIES]
-    return min(eligible, key=lambda lesson: (-lesson["guideline"][1], lesson["guideline"][2]))
+    return min(eligible, key=lambda lesson: (-lesson["guideline"][1],
+                                             lesson["guideline"][2] or lesson.get("source_url", "")))
 
 
 def select_supporting_evidence(lesson, candidates=EVIDENCE):
-    guideline_pmid = lesson["guideline"][2]
+    key = "guideline_source_url" if "source_url" in lesson else "guideline_pmid"
+    identity = lesson.get("source_url") or lesson["guideline"][2]
     recommendation_id = lesson["recommendation_id"]
     eligible = [
         candidate for candidate in candidates
-        if candidate["guideline_pmid"] == guideline_pmid
+        if candidate.get(key) == identity
         and candidate["recommendation_id"] == recommendation_id
-        and candidate["pmid"] != guideline_pmid
+        and candidate["pmid"] != identity
         and candidate["source_kind"] in SOURCE_PRIORITY
         and all(len(candidate[field]) == 2 and all(candidate[field])
                 for field in ("supports", "population", "limits"))
@@ -154,10 +160,13 @@ def focused_markdown(briefing, lang, safety_source=None):
     guideline = evolution["current_guideline"]
     notes = briefing.get("teaching")
     block = "Khuyến cáo trọng tâm" if lang == "vi" else "Focused guideline recommendation"
-    name = _citation_markdown(guideline["name"], guideline["pmid"], guideline["doi"])
-    body = f"## Block A — {block}\n\n**{name}**\n\n{evolution[f'recommendation_{lang}']}"
+    citation = (citation_line(guideline, lang) if "source_url" in guideline
+                else f"**{_citation_markdown(guideline['name'], guideline['pmid'], guideline['doi'])}**")
+    body = f"## Block A — {block}\n\n{citation}\n\n{evolution[f'recommendation_{lang}']}"
     if notes:
         body += teaching_markdown(notes, lang, GUIDELINE_SECTIONS)
+    for excerpt in briefing.get("source_excerpts", ()):
+        body += excerpt_markdown(excerpt, lang)
     if safety_source:
         body += f"\n\n[{safety_source['title']}]({safety_source['url']})"
     if evidence := briefing.get("supporting_evidence"):
@@ -181,6 +190,10 @@ def build_focused_lesson(pillar, date_str, *, source_quiz=True, legacy=False):
     lesson = select_guideline(pid)
     society, year, pmid, doi, name = lesson["guideline"]
     guideline = {"name": name, "society": society, "year": str(year), "pmid": pmid, "doi": doi}
+    url = lesson.get("source_url")
+    if url:
+        guideline = {"name": name, "society": society, "year": str(year), "kind": "guideline",
+                     "issuer": society, "version": lesson["version"], "source_url": url}
     briefing = {
         "id": f"ebm-{date_str}-p{pid}-focused",
         "date": date_str,
@@ -196,15 +209,20 @@ def build_focused_lesson(pillar, date_str, *, source_quiz=True, legacy=False):
         "lesson_version": 3 if legacy else FOCUSED_EDITION_VERSION,
         "guideline_evolution": {"current_guideline": guideline, "recommendation_id": lesson["recommendation_id"]},
         "pubmed_anchors": [
-            {"title": name, "pmid": pmid, "doi": doi, "url": _citation_url(pmid, doi)}
+            source_anchor(guideline) if url else {"title": name, "pmid": pmid, "doi": doi, "url": _citation_url(pmid, doi)}
         ],
     }
     evidence = select_supporting_evidence(lesson)
     if not legacy:
         briefing["teaching"] = load_teaching(lesson["recommendation_id"])
+    if url:
+        source = {**guideline, "guideline_lines": lesson["guideline_lines"]}
+        briefing["source_excerpts"] = source_excerpts(source)
     if source_quiz:
         briefing["quiz_mode"] = "source_excerpt"
-        if evidence:
+        if url:
+            briefing.update(build_source_quiz(None, quiz_passages(source), source_url=url))
+        elif evidence:
             briefing.update(build_source_quiz(evidence["pmid"]))
     if evidence:
         briefing["supporting_evidence"] = {

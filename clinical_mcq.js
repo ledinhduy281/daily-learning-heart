@@ -19,15 +19,18 @@ const ClinicalQuiz = (() => {
     return [[text,original],...replacements.map(r=>[text.slice(0,start)+r+text.slice(end),r])];
   }
   const sourceIdentity = source => source?.pmid || source?.source_url;
+  const guidelineSource = primary => primary.lesson_format === 'single_source'
+    ? (primary.primary_source?.kind === 'guideline' ? primary.primary_source : null)
+    : primary.guideline_evolution?.current_guideline;
   function sourceItems(primary) {
     if (primary?.quiz_mode!=='source_excerpt'||!Array.isArray(primary.quiz_items)) return [];
     const guideline=primary.guideline_evolution?.current_guideline?.pmid;
     const recommendation=primary.guideline_evolution?.recommendation_id, evidence=primary.supporting_evidence;
     const allowed=new Set([primary.lesson_format==='single_source'?primary.primary_source?.pmid:guideline]);
-    const primarySource=primary.primary_source;
-    const guidelineUrl=primary.lesson_format==='single_source' && primarySource?.kind==='guideline' &&
-      !primarySource.pmid && typeof primarySource.source_url==='string' && primarySource.source_url.startsWith('https://')
-      ? primarySource.source_url : null;
+    const source=guidelineSource(primary);
+    const guidelineUrl=['single_source','single_guideline'].includes(primary.lesson_format) && source?.kind==='guideline' &&
+      !source.pmid && typeof source.source_url==='string' && source.source_url.startsWith('https://')
+      ? source.source_url : null;
     if (primary.lesson_format!=='single_source'&&guideline&&recommendation&&evidence?.guideline_pmid===guideline&&evidence.recommendation_id===recommendation) allowed.add(evidence.pmid);
     return primary.quiz_items.map((item,i)=>[i,item]).filter(([,item])=>{
       if (!item) return false;
@@ -157,15 +160,13 @@ const ClinicalQuiz = (() => {
     if (!available.length) return null;
     const [i,item]=available[variantIdx%available.length];
     const {pmid,source_url,quote,answer,start,distractors}=item;
-    const citation=pmid?`PMID ${pmid}`:(primary.primary_source.issuer || source_url);
+    const citation=pmid?`PMID ${pmid}`:(guidelineSource(primary).issuer || source_url);
     const end=start+Array.from(answer).length, chars=Array.from(quote), texts=[answer,...distractors];
     const keys=Array.from('ABCD'), offset=(variantIdx+Math.floor(variantIdx/4))%4;
     const order=keys.map((_,j)=>(j-offset+4)%4), en=lang==='en', correct=keys[offset];
     const prompt=en?'Complete the verbatim source excerpt':'Điền vào chỗ trống trong trích đoạn nguyên văn';
     const explanation=en?'Correct answer':'Đáp án đúng';
-    const guideline=primary.lesson_format==='single_source'
-      ?(primary.primary_source?.kind==='guideline'?sourceIdentity(primary.primary_source):null)
-      :primary.guideline_evolution.current_guideline.pmid, kind=sourceIdentity(item)===guideline?'guideline':'trial';
+    const guideline=sourceIdentity(guidelineSource(primary)), kind=sourceIdentity(item)===guideline?'guideline':'trial';
     return {
       question:`${prompt} (${citation}): ${chars.slice(0,start).join('')}____${chars.slice(end).join('')}`,
       options:keys.map((key,j)=>({key,text:texts[order[j]]})), correct_key:correct,

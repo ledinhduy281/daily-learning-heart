@@ -1,21 +1,24 @@
 """Original studies selected for specific daily recommendations."""
 
+from recent_lessons import VADOD_HTN_URL
 
-def _rct(guideline_pmid, recommendation_id, pmid, doi, name, journal, result, supports, population, limits):
-    return dict(guideline_pmid=guideline_pmid, recommendation_id=recommendation_id, pmid=pmid,
+
+def _rct(guideline_identity, recommendation_id, pmid, doi, name, journal, result, supports, population, limits):
+    key = "guideline_source_url" if guideline_identity.startswith("https://") else "guideline_pmid"
+    return dict(**{key: guideline_identity}, recommendation_id=recommendation_id, pmid=pmid,
                 doi=doi, name=name, journal=journal, source_kind="landmark_rct", result=result,
                 supports=supports, population=population, limits=limits)
 
 
 EVIDENCE = (
-    _rct("39210715", "sbp-target", "26551272", "10.1056/NEJMoa1511939", "SPRINT", "NEJM · 2015",
+    _rct(VADOD_HTN_URL, "sbp-target", "26551272", "10.1056/NEJMoa1511939", "SPRINT", "NEJM · 2015",
          "HR 0.75 (95% CI 0.64–0.89)",
-         ("Giảm biến cố tim mạch gộp khi điều trị tích cực, giúp giải thích vì sao ESC hướng đến huyết áp thấp hơn nếu dung nạp.",
-          "Fewer composite cardiovascular events with intensive treatment support aiming for lower blood pressure when tolerated."),
+         ("Điều trị tích cực làm giảm biến cố tim mạch gộp trong quần thể nghiên cứu, cung cấp bằng chứng về lợi ích của đích tâm thu thấp hơn.",
+          "Intensive treatment reduced composite cardiovascular events in the trial population, providing evidence about a lower systolic target."),
          ("Người có nguy cơ tim mạch cao, không mắc đái tháo đường; đích tâm thu <120 so với <140 mmHg.",
           "Adults at increased cardiovascular risk without diabetes; systolic targets <120 versus <140 mmHg."),
-         ("Hai đích thử nghiệm không trùng khoảng 120–129 mmHg của ESC. Hạ huyết áp và tổn thương thận cấp nghiêm trọng gặp nhiều hơn khi điều trị tích cực.",
-          "The assigned targets were not the ESC range of 120–129 mmHg. Serious hypotension and acute kidney injury were more frequent with intensive treatment.")),
+         ("SPRINT không phân nhóm theo đích <130 mmHg của VA/DoD. Hạ huyết áp và tổn thương thận cấp nghiêm trọng gặp nhiều hơn khi điều trị tích cực.",
+          "SPRINT did not assign participants to the VA/DoD goal of <130 mmHg. Serious hypotension and acute kidney injury were more frequent with intensive treatment.")),
     _rct("40878289", "bempedoic-statin-intolerance", "36876740", "10.1056/NEJMoa2215024", "CLEAR Outcomes", "NEJM · 2023",
          "HR 0.87 (95% CI 0.79–0.96)",
          ("Axit bempedoic làm giảm kết cục tim mạch gộp so với giả dược, ủng hộ lựa chọn thuốc cho người không dung nạp statin.",

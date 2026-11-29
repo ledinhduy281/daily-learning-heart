@@ -1,32 +1,32 @@
-39210715 26551272
+https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf 26551272
 
 # vi
 
 ## context
 
-Một số đo huyết áp tâm thu có thể tham gia ba quyết định khác nhau: có đủ điều kiện chẩn đoán tăng huyết áp không, khi nào bắt đầu thuốc, và mức nào nên hướng tới khi đã điều trị. Bài này chỉ nói về quyết định thứ ba. Nếu thấy con số 120–129 mmHg rồi dùng nó làm ngưỡng chẩn đoán hoặc bắt đầu thuốc, ta đã lấy câu trả lời của một câu hỏi để trả lời câu hỏi khác. Đọc tiêu đề mục đích điều trị trước khi đọc con số.
+Một số đo huyết áp tâm thu có thể tham gia ba quyết định khác nhau: chẩn đoán, khởi trị và chọn đích khi đã điều trị. Bài này chỉ nói về quyết định thứ ba. Khuyến cáo 4 nói đến người đã có tăng huyết áp; không dùng đích dưới 130 mmHg của khuyến cáo này làm ngưỡng chẩn đoán hoặc khởi trị.
 
-Nguy cơ tim mạch tăng theo mức phơi nhiễm với huyết áp chứ không đột ngột xuất hiện khi vượt qua một mốc chẩn đoán. Hạ huyết áp có thể giảm gánh cơ học lên tim và mạch, nhưng cường độ điều trị cao hơn cũng có thể đi kèm chóng mặt, tụt huyết áp hoặc ảnh hưởng chức năng thận. Do đó, câu hỏi thực hành không phải chỉ là “có thể hạ nữa không?” mà là “hạ thêm mang lại ích lợi gì và người bệnh có dung nạp không?”.
+Trong phần thảo luận Khuyến cáo 4, VA/DoD cân nhắc giảm biến cố tim mạch cùng với nguy cơ hạ huyết áp, ngất và tổn thương thận cấp khi điều trị tích cực hơn. Câu hỏi thực hành là lợi ích và tác hại nào quan trọng với người bệnh này, và họ có dung nạp mức điều trị đó không.
 
 ## evolution
 
-Hướng dẫn ESC/ESH 2018 diễn đạt mục tiêu theo trình tự và có khoảng đích khác nhau theo tuổi: trước hết kiểm soát dưới mức ban đầu, sau đó tiến đến mục tiêu thấp hơn khi dung nạp. Trong thực tế, việc chia nhiều nấc có thể làm người đọc nhầm đích đầu tiên với đích cuối. Bản 2024 tách rõ định nghĩa tăng huyết áp, ngưỡng xem xét bắt đầu điều trị theo nguy cơ và mục tiêu huyết áp khi đã dùng thuốc.
+Hai tổng quan hệ thống gồm 24 thử nghiệm ngẫu nhiên cung cấp bằng chứng mức vừa rằng đích tâm thu dưới 130 mmHg, so với đích cao hơn (SBP <140–150 mmHg), làm giảm kết cục gộp gồm đột quỵ, nhồi máu cơ tim không tử vong và tử vong tim mạch (thảo luận Khuyến cáo 4, tr. 33–34). Phần thảo luận không tìm thấy nghiên cứu so sánh trực tiếp đích dưới 120 với đích dưới 130 mmHg.
 
-Xem ESC 2024, mục 8.5.2–8.5.3. Đích tâm thu khi điều trị ở đa số người trưởng thành đang dùng thuốc là 120–129 mmHg nếu dung nạp được (I, A). “Nếu dung nạp” là điều kiện của chính khuyến cáo, không phải ngoại lệ ghi thêm sau khi đã buộc đạt đích. Khi không dung nạp, hướng dẫn dùng nguyên tắc hạ đến mức thấp nhất có thể đạt một cách hợp lý, với mục tiêu cá thể hóa theo tình trạng chức năng và bối cảnh.
+Khuyến cáo 4 của VA/DoD v5.0, 2026 (GRADE: Strong for, tr. 33) đặt đích tâm thu dưới 130 mmHg để giảm biến cố tim mạch bất lợi, tùy đặc điểm và lựa chọn của từng người. “Strong for” mô tả mức độ khuyến cáo, không phải yêu cầu đạt đích bất kể triệu chứng hay lựa chọn của người bệnh. Nhóm soạn thảo nhấn mạnh việc cùng quyết định khi cân nhắc lợi ích của hạ áp thêm và khả năng cần thêm thuốc.
 
 ## application
 
-Trước khi tăng cường thuốc, hỏi số đo được lấy thế nào: tư thế, thời gian nghỉ, cỡ băng quấn, phép đo lặp lại và số đo ngoài phòng khám khi có thể. Một lần đo vội khi đau, vừa đi lại hoặc đang lo lắng không phải căn cứ chắc để đuổi theo đích hẹp. Đo chuẩn và xem xu hướng là cách tránh điều trị một sai số đo; nó cũng giúp phân biệt huyết áp tại phòng khám với huyết áp thường ngày.
+Trước khi cân nhắc tăng thuốc, kiểm tra cách đo: tư thế, thời gian nghỉ, cỡ băng quấn và số lần đo. VA/DoD lưu ý huyết áp đo tự động tại phòng khám sau khi nghỉ có thể thấp hơn so với đo thường quy; các thử nghiệm hướng tới huyết áp trung bình qua nhiều lần tái khám, không phải trị số ở một lần khám. Đối chiếu các lần đo chuẩn và số đo tại nhà nếu có để hiểu chênh lệch trước khi thay đổi điều trị.
 
-Tại lần tái khám, hỏi chóng mặt khi đứng, ngất, té ngã và khả năng sinh hoạt; đo huyết áp tư thế khi phù hợp. Xem xét chức năng thận, điện giải và tình trạng thể tích tùy thuốc đang điều chỉnh. Người rất cao tuổi, suy yếu vừa hoặc nặng, có hạ huyết áp tư thế có triệu chứng hoặc tuổi thọ dự kiến hạn chế cần cách tiếp cận khác. Một con số đạt đích nhưng đi kèm triệu chứng không phải bằng chứng dung nạp tốt.
+Khi tái khám, hỏi về triệu chứng khi đứng hoặc ngất và xem xét nguy cơ tổn thương thận cấp. VA/DoD lưu ý rằng các thử nghiệm hạ áp tích cực thường loại người suy yếu, suy giảm nhận thức, hạ huyết áp tư thế hoặc ở độ tuổi 80–99. Hạn chế này làm việc xem xét khả năng dung nạp và lựa chọn của từng người càng quan trọng; một trị số đạt đích kèm triệu chứng không chứng minh dung nạp tốt.
 
-Ví dụ dạy học: hai người cùng có huyết áp phòng khám trên khoảng đích khi đang dùng thuốc. Một người đo tại nhà nhiều lần cũng cao và không có triệu chứng tư thế; người kia đo tại nhà thấp hơn rõ và suýt ngã khi đứng. Khác biệt chính không phải con số phòng khám mà là độ tin cậy của kết quả và khả năng dung nạp. Trường hợp thứ nhất đặt câu hỏi về tăng cường điều trị sau khi xác nhận số đo. Trường hợp thứ hai đặt câu hỏi về chênh lệch giữa hai bối cảnh đo và an toàn trước khi thay đổi thuốc. Cùng một khuyến cáo có thể dẫn đến hai kế hoạch theo dõi khác nhau.
+Ví dụ dạy học: hai người cùng có huyết áp phòng khám trên đích khi đang dùng thuốc. Một người đo tại nhà nhiều lần cũng cao và không có triệu chứng tư thế; người kia đo tại nhà thấp hơn rõ và suýt ngã khi đứng. Khác biệt chính không phải con số phòng khám mà là độ tin cậy của kết quả và khả năng dung nạp. Trường hợp thứ nhất đặt câu hỏi về tăng cường điều trị sau khi xác nhận số đo. Trường hợp thứ hai đặt câu hỏi về chênh lệch giữa hai bối cảnh đo và an toàn trước khi thay đổi thuốc. Cùng một khuyến cáo có thể dẫn đến hai kế hoạch theo dõi khác nhau.
 
 ## design
 
 SPRINT (NEJM, 2015) phân ngẫu nhiên 9.361 người có huyết áp tâm thu ít nhất 130 mmHg và nguy cơ tim mạch tăng, không có đái tháo đường, vào chiến lược đích dưới 120 hoặc dưới 140 mmHg. Người có tiền sử đột quỵ cũng không thuộc quần thể thử nghiệm. Các nhóm được chăm sóc và hiệu chỉnh thuốc theo mục tiêu, chứ không phải so sánh hai viên thuốc cố định.
 
-Kết cục chính gộp nhồi máu cơ tim, hội chứng vành cấp khác, đột quỵ, suy tim hoặc tử vong tim mạch. Điều quan trọng là phân biệt đích được phân nhóm với mức thực tế đạt được: sau một năm, huyết áp tâm thu trung bình là 121,4 và 136,2 mmHg. Đích nghiên cứu dưới 120 không phải chính khoảng 120–129 của ESC, và một giá trị trung bình của nhóm không phải mục tiêu riêng của từng người.
+Kết cục chính gộp nhồi máu cơ tim, hội chứng vành cấp khác, đột quỵ, suy tim hoặc tử vong tim mạch. Điều quan trọng là phân biệt đích được phân nhóm với mức thực tế đạt được: sau một năm, huyết áp tâm thu trung bình là 121,4 và 136,2 mmHg. SPRINT không có nhóm được phân vào đích dưới 130 của VA/DoD, và một giá trị trung bình của nhóm không phải mục tiêu riêng của từng người.
 
 ## findings
 
@@ -36,7 +36,7 @@ Lợi ích không xóa đi tác hại: hạ huyết áp, ngất, bất thường
 
 ## interpretation
 
-Điều SPRINT giúp thay đổi là tránh dừng điều chỉnh chỉ vì trị số đã thấp hơn đích cũ ở người có nguy cơ và còn dung nạp. Khi đối chiếu với Block A, cách làm có ý nghĩa hơn “chọn một số”: xác nhận phép đo, thống nhất mục tiêu, thay đổi có kế hoạch, rồi hỏi và đo lại để biết cái giá của mức huyết áp thấp hơn.
+SPRINT cho thấy một chiến lược đích thấp hơn có thể giảm biến cố ở quần thể nguy cơ cao được nghiên cứu, nhưng không trực tiếp kiểm định đích của VA/DoD. Khi đối chiếu với Block A, hãy xác nhận phép đo, cùng người bệnh thống nhất mục tiêu và đánh giá lại cả huyết áp lẫn khả năng dung nạp sau thay đổi.
 
 Không coi SPRINT là bằng chứng trực tiếp cho cùng mức lợi ích ở người có đái tháo đường, tiền sử đột quỵ hoặc rất suy yếu. Điều đó không có nghĩa các nhóm này không thể được điều trị; chỉ có nghĩa cần đọc quần thể, ngoại lệ và bằng chứng liên quan trong hướng dẫn. Không áp một giá trị huyết áp nghiên cứu cho một phép đo khác quy trình hoặc dùng thử nghiệm để bỏ qua triệu chứng.
 
@@ -54,21 +54,21 @@ SPRINT so sánh hai chiến lược và không tuyển người có đái tháo 
 
 ## context
 
-A systolic reading can inform three decisions: diagnosis, when to start medication, and the target once treatment begins. This lesson concerns the third. A target of 120–129 mmHg cannot automatically be used as either a diagnostic threshold or a threshold for starting treatment.
+A systolic reading can inform three distinct decisions: diagnosis, starting treatment, and setting a target once treatment begins. This lesson concerns the third. Recommendation 4 concerns people who already have hypertension; its goal below 130 mmHg is neither a diagnostic nor a treatment-initiation threshold.
 
-Cardiovascular risk increases with blood pressure exposure rather than jumping at a diagnostic boundary. Lower pressure can reduce cardiovascular load, but intensification can also cause symptoms or affect renal function. The question is whether further lowering offers enough benefit and can be tolerated.
+In its discussion of Recommendation 4, VA/DoD weighs fewer cardiovascular events against the risks of hypotension, syncope, and acute kidney injury with more intensive treatment. The practical questions are which benefits and harms matter to the person and whether they can tolerate that intensity.
 
 ## evolution
 
-The 2018 ESC/ESH framework described staged and age-dependent targets: control pressure first, then aim lower when tolerated. Intermediate targets can be mistaken for final goals. The 2024 guidance distinguishes the definition of hypertension, risk-based initiation decisions, and the intended on-treatment pressure.
+Two systematic reviews covering 24 randomized trials provided moderate evidence that a systolic target below 130 mmHg, compared with a higher target (SBP <140–150 mmHg), reduced a composite of stroke, nonfatal myocardial infarction, and cardiovascular death (Recommendation 4 discussion, pp. 33–34). The discussion identified no study directly comparing targets below 120 and below 130 mmHg.
 
-See ESC 2024 sections 8.5.2–8.5.3. For most adults receiving treatment, the on-treatment systolic target is 120–129 mmHg if tolerated (Class I, Level A). Tolerability is a condition of the recommendation. If the target is not tolerated, the guideline favors a pressure as low as reasonably achievable, individualizing to function and clinical context.
+VA/DoD v5.0, 2026 Recommendation 4 (GRADE: Strong for, p. 33) sets a systolic goal below 130 mmHg to reduce adverse cardiovascular outcomes, depending on individual characteristics and preferences. “Strong for” describes the strength of the recommendation, not an instruction to reach the goal regardless of symptoms or preferences. The work group emphasizes shared decisions when weighing the benefit of further lowering against the possibility of needing more medication.
 
 ## application
 
-Before intensifying, check positioning, rest, cuff size, repeat readings, and out-of-office measurements when feasible. A hurried reading during pain, recent activity, or anxiety is a poor basis for chasing a narrow range. Reliable measurements distinguish a trend from noise.
+Before considering intensification, check positioning, rest, cuff size, and repeat readings. VA/DoD notes that automated office measurements after rest can be lower than routine office readings; trials targeted average pressure across follow-up visits, not a single reading. Compare standardized readings and home measurements when available to understand discrepancies before changing treatment.
 
-At follow-up, ask about dizziness on standing, syncope, falls, and daily function; check orthostatic pressure when appropriate. Review kidney function, electrolytes, and volume according to the drug being adjusted. Very advanced age, moderate-to-severe frailty, symptomatic orthostatic hypotension, and limited life expectancy can alter the target. Reaching a number while causing symptoms is not good tolerability.
+At follow-up, ask about symptoms on standing or syncope and consider the risk of acute kidney injury. VA/DoD notes that intensive-treatment trials generally excluded people with frailty, cognitive impairment, orthostatic hypotension, or those aged 80–99. This makes individual tolerability and preferences especially important; reaching the goal with symptoms does not establish tolerability.
 
 Teaching example: two treated patients have clinic pressure above target. One has repeatedly high home readings and no postural symptoms; the other has much lower home readings and a near-fall on standing. The first raises the question of intensifying after confirming the measurement. The second raises questions about clinic–home disagreement and safety first. The same recommendation can lead to different follow-up plans.
 
@@ -76,7 +76,7 @@ Teaching example: two treated patients have clinic pressure above target. One ha
 
 SPRINT (NEJM, 2015) randomly assigned 9,361 people with systolic pressure at least 130 mmHg, increased cardiovascular risk, and no diabetes to targets below 120 versus below 140 mmHg. Prior stroke was excluded. These were treatment strategies, not two fixed drugs.
 
-The primary composite included myocardial infarction, other acute coronary syndrome, stroke, heart failure, or cardiovascular death. At one year, mean systolic pressure was 121.4 versus 136.2 mmHg. The assigned target below 120 was not the ESC range of 120–129, and a group mean is not a universal target.
+The primary composite included myocardial infarction, other acute coronary syndrome, stroke, heart failure, or cardiovascular death. At one year, mean systolic pressure was 121.4 versus 136.2 mmHg. SPRINT did not assign a group to the VA/DoD goal below 130, and a group mean is not a universal target.
 
 ## findings
 
@@ -86,7 +86,7 @@ Serious hypotension, syncope, electrolyte abnormalities, and acute kidney injury
 
 ## interpretation
 
-SPRINT supports considering continued intensification in a higher-risk patient who tolerates it rather than stopping at a legacy target. In practice, confirm the measurement, agree on a goal, change treatment deliberately, and reassess both pressure and tolerability.
+SPRINT shows that a lower-target strategy can reduce events in the high-risk population studied, but it does not directly test the VA/DoD goal. To apply Block A, confirm the measurement, agree on a goal with the patient, and reassess both blood pressure and tolerability after a change.
 
 Do not infer the same benefit directly for patients with diabetes, prior stroke, or marked frailty. That is not an argument against treatment; it is an argument to check other evidence and the guideline exceptions. Do not transplant trial readings to a different measurement protocol or override symptoms.
 

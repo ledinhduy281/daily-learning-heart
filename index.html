@@ -6724,7 +6724,8 @@
       Dom.guidelinePipelineSociety.textContent = focused ? ge?.current_guideline?.society || "" : "ESC / ACC";
       if (focused) {
         Dom.guidelineComparisonBanner.style.display = "block";
-        Dom.guidelineComparisonBanner.innerHTML = renderGuidelineRefBox(
+        Dom.guidelineComparisonBanner.innerHTML = ge.current_guideline.source_url
+          ? renderPrimarySourceRefBox({primary_source: ge.current_guideline}, isVi) : renderGuidelineRefBox(
           ge.current_guideline, isVi ? "Guideline chính" : "Primary guideline", true
         );
         const provenance = hasFocusedProvenance(b)
@@ -6733,6 +6734,7 @@
         Dom.evolutionPipelineRow.innerHTML = `<div class="focused-lesson-notes">${provenance}
           <p>${escapeHtml(isVi ? ge.recommendation_vi : ge.recommendation_en)}</p>
           ${renderTeachingSections(b, isVi, "guideline")}
+          ${(b.source_excerpts || []).map(excerpt => renderSourceExcerpt(excerpt, isVi)).join("")}
           ${renderLicensedExcerpt(ge.licensed_recommendation, isVi)}</div>`;
         return;
       }
@@ -6978,7 +6980,8 @@
       if (b.lesson_format === "single_guideline") {
         const evidence = b.supporting_evidence;
         const ge = b.guideline_evolution;
-        if (!evidence || evidence.guideline_pmid !== ge.current_guideline.pmid
+        const url = ge.current_guideline.source_url;
+        if (!evidence || (url ? evidence.guideline_source_url !== url : evidence.guideline_pmid !== ge.current_guideline.pmid)
             || evidence.recommendation_id !== ge.recommendation_id) {
           Dom.trialsGridDeck.textContent = isVi ? "Chưa có nghiên cứu bổ trợ được đối chiếu." : "No matched study is available.";
           return;
@@ -9130,7 +9133,8 @@
           }
 
           const [pubmedHits, fdaNote] = await Promise.all([
-            primary.primary_source?.source_url ? [] : this.fetchLivePubMedAbstracts(searchQuery, primary, signal),
+            (primary.primary_source?.source_url || primary.guideline_evolution?.current_guideline?.source_url)
+              ? [] : this.fetchLivePubMedAbstracts(searchQuery, primary, signal),
             this.fetchOpenFdaDrugNote(searchQuery, signal)
           ]);
           if (signal.aborted) return;

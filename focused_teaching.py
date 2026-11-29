@@ -26,8 +26,9 @@ TEACHING_LABELS = {
 def load_teaching(recommendation_id):
     path = DIRECTORY / f"{recommendation_id}.md"
     header, *languages = re.split(r"^# (vi|en)\s*\n", path.read_text(encoding="utf-8"), flags=re.M)
-    guideline_pmid, trial_pmid = header.split()
-    notes = {"guideline_pmid": guideline_pmid, "trial_pmid": trial_pmid}
+    guideline, trial_pmid = header.split()
+    key = "guideline_source_url" if guideline.startswith("https://") else "guideline_pmid"
+    notes = {key: guideline, "trial_pmid": trial_pmid}
     for index in range(0, len(languages), 2):
         lang, body = languages[index:index + 2]
         preamble, *parts = re.split(r"^## ([a-z_]+)\s*\n", body, flags=re.M)
