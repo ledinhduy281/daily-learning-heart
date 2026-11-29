@@ -18,9 +18,9 @@ from focused_teaching import PEARL_SECTIONS, SECTION_KEYS
 from pipeline.lesson_generation import CURATED, CURATED_LABELS, LICENSED, _append_markdown
 from pipeline.lesson_sources import LICENSES
 from recent_lessons import (
-    DEPTH_SECTIONS, RECENT_LESSON_VERSION, RECENT_START_DATE, SECTIONS as RECENT_SECTIONS,
+    DEPTH_SECTIONS, GRADE_STRENGTHS, RECENT_LESSON_VERSION, RECENT_START_DATE, SECTIONS as RECENT_SECTIONS,
     SOURCE_KINDS, SOURCE_WINDOW_DAYS, WINDOW_DAYS_BY_VERSION,
-    build_recent_lesson, citation_url, is_recent, recent_markdown,
+    build_recent_lesson, citation_url, is_recent, recent_markdown, source_anchor,
 )
 
 LEGACY_CURATED_LABELS = {
@@ -120,6 +120,17 @@ def _recorded_sources(lesson, evolution, evidence):
     return None
 
 
+_RECENT_CITATION_FIELDS = {"id", "kind", "label", "name", "online_date", "url"}
+
+
+def _recent_pubmed_citation(source):
+    return (set(source) == _RECENT_CITATION_FIELDS | {"journal", "pmid", "doi"}
+            and source["kind"] in SOURCE_KINDS
+            and isinstance(source["pmid"], str) and re.fullmatch(r"[1-9][0-9]{0,8}", source["pmid"])
+            and isinstance(source["doi"], str) and source["doi"].startswith("10.")
+            and source["url"] == citation_url(source))
+
+
 def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
     pid = pillar["id"]
     _require(lesson.get("id") == f"ebm-{lesson_date}-p{pid}-focused"
@@ -129,26 +140,44 @@ def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
              and lesson.get("content_source") == "recent_source_rotation" and lesson.get("model_used") == "none",
              "Lesson does not match the scheduled pillar and date")
     source = lesson.get("primary_source") or {}
-    _require(set(source) == {"id", "kind", "label", "name", "journal", "online_date", "pmid", "doi", "url", "window_days"}
-             and source["kind"] in SOURCE_KINDS
-             and source["window_days"] == WINDOW_DAYS_BY_VERSION[lesson["lesson_version"]]
-             and isinstance(source["pmid"], str) and re.fullmatch(r"[1-9][0-9]{0,8}", source["pmid"])
-             and isinstance(source["doi"], str) and source["doi"].startswith("10.")
-             and source["url"] == citation_url(source),
-             "Block A and Block B must cite exactly one primary source")
-    _recorded_wording(source, ("name", "journal"))
+    url_only = "source_url" in source
+    citation = {key: value for key, value in source.items() if key != "window_days"}
+    _require(source.get("window_days") == WINDOW_DAYS_BY_VERSION[lesson["lesson_version"]],
+             "Wrong primary-source freshness window")
+    if url_only:
+        _require(set(citation) == _RECENT_CITATION_FIELDS | {"source_url", "issuer", "version"}
+                 and source["kind"] == "guideline" and source["issuer"] == "VA/DoD"
+                 and isinstance(source["source_url"], str)
+                 and re.fullmatch(r"https://www\.healthquality\.va\.gov/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\.pdf",
+                                  source["source_url"])
+                 and source["url"] == citation_url(source) and lesson.get("verified_step0") is False,
+                 "A URL-only guideline must cite the official VA/DoD PDF")
+        _recorded_wording(source, ("name", "version"))
+    else:
+        _require(_recent_pubmed_citation(citation), "Invalid primary PubMed citation")
+        _recorded_wording(source, ("name", "journal"))
     edition = lesson.get("curated_edition_date")
     _require(isinstance(edition, str) and RECENT_START_DATE <= edition <= lesson_date
              and is_recent(source, edition, source["window_days"]),
              f"Primary source must be published within {SOURCE_WINDOW_DAYS} days before the catalog edition")
-    _require(lesson.get("pubmed_anchors") == [{"title": source["name"], "pmid": source["pmid"],
-                                               "doi": source["doi"], "url": source["url"]}],
+    anchors = [source_anchor(source)]
+    secondary = lesson.get("secondary_source")
+    if "secondary_source" in lesson:
+        _require(url_only and isinstance(secondary, dict) and _recent_pubmed_citation(secondary)
+                 and secondary["kind"] != "guideline" and secondary["id"] != source["id"],
+                 "Block B may cite one declared study alongside a URL-only guideline")
+        _recorded_wording(secondary, ("name", "journal"))
+        anchors.append(source_anchor(secondary))
+    _require(lesson.get("pubmed_anchors") == anchors,
              "Missing, extra, or mismatched lesson citation")
     _require(not any(lesson.get(key) for key in ("guideline_evolution", "supporting_evidence", "landmark_trials",
                                                   "live_crawled_guidelines")),
-             "A single-source lesson must not mix in another guideline or study")
+             "Recent lessons must not include undeclared guidelines or studies")
     notes = lesson.get("teaching") or {}
-    _require(set(notes) == {"pmid", "vi", "en"} and notes["pmid"] == source["pmid"],
+    identity = "source_url" if url_only else "pmid"
+    fields = {identity, "vi", "en"} | ({"secondary_pmid"} if secondary else set())
+    _require(set(notes) == fields and notes[identity] == source[identity]
+             and (not secondary or notes["secondary_pmid"] == secondary["pmid"]),
              "The walkthrough must match the primary source")
     for lang in ("vi", "en"):
         sections = notes[lang]
@@ -161,9 +190,17 @@ def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
     excerpts = lesson.get("source_excerpts")
     _require(isinstance(excerpts, list), "Invalid source excerpts")
     for excerpt in excerpts:
-        _require(isinstance(excerpt, dict) and excerpt.get("pmid") == source["pmid"] and excerpt.get("url") == source["url"]
+        _require(isinstance(excerpt, dict) and excerpt.get(identity) == source[identity] and excerpt.get("url") == source["url"]
                  and isinstance(excerpt.get("text"), str) and excerpt["text"].strip(), "Excerpt is linked to the wrong source")
-        if excerpt.get("kind") == "physician_entered":
+        if url_only:
+            _require(set(excerpt) == {"kind", "source_url", "url", "text", "strength", "recommendation", "locator"}
+                     and excerpt["kind"] == "guideline_verbatim" and excerpt["strength"] in GRADE_STRENGTHS
+                     and type(excerpt["recommendation"]) is int and excerpt["recommendation"] > 0,
+                     "Verbatim guideline lines need a recommendation number and GRADE strength")
+            _recorded_wording(excerpt, ("locator",))
+            _require(re.fullmatch(r"p\. [1-9][0-9]*", excerpt["locator"]),
+                     "Verbatim guideline lines need a PDF page locator (p. N)")
+        elif excerpt.get("kind") == "physician_entered":
             _require(set(excerpt) == {"kind", "pmid", "url", "text", "class", "level", "locator"}
                      and all(isinstance(excerpt[key], str) and excerpt[key].strip() for key in ("class", "level", "locator")),
                      "Physician-entered guideline lines need Class, Level, and page or table")
@@ -173,20 +210,21 @@ def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
                      "Guideline lessons may quote only physician-entered recommendation lines")
     kinds = {excerpt["kind"] for excerpt in excerpts}
     _require(len(kinds) <= 1 and lesson.get("lesson_provenance") == {
-        "primary_source": "pubmed_metadata", "teaching": "curated_unreviewed", "excerpts": next(iter(kinds), None),
+        "primary_source": "official_guideline" if url_only else "pubmed_metadata",
+        "teaching": "curated_unreviewed", "excerpts": next(iter(kinds), None),
     }, "Lesson provenance does not match its content")
     items = lesson.get("quiz_items")
     texts = [excerpt["text"] for excerpt in excerpts]
     if items:
         _require(lesson.get("quiz_mode") == "source_excerpt" and "quiz_status" not in lesson
-                 and lesson.get("quiz_source_texts") == {source["pmid"]: texts}
+                 and lesson.get("quiz_source_texts") == {source[identity]: texts}
                  and len(validated_source_items(lesson)) == len(items),
                  "Every quiz key must occur at its marked offset in a quoted source excerpt")
     else:
         _require(items == [] and source["kind"] == "guideline" and not excerpts
-                 and lesson.get("quiz_status") == "awaiting_physician_excerpts"
+                 and lesson.get("quiz_status") == ("awaiting_guideline_excerpts" if url_only else "awaiting_physician_excerpts")
                  and "quiz_mode" not in lesson and "quiz_source_texts" not in lesson,
-                 "Only a guideline without physician-entered lines may omit its quiz")
+                 "Only a guideline without verbatim recommendation lines may omit its quiz")
     for lang, field in (("vi", "part1_vi_markdown"), ("en", "part2_en_markdown")):
         _recorded_wording(lesson, (f"disclaimer_{lang}", f"title_{lang}"))
         _require(lesson.get(field) == recent_markdown(lesson, lang), f"{lang} Markdown does not match the cited lesson")

@@ -130,4 +130,47 @@ assert.equal(context.renderSourceExcerpt({ kind: "pubmed_abstract", pmid: "1", u
 const physician = context.renderSourceExcerpt({ kind: "physician_entered", pmid: "42661420", text: "Line",
   url: "https://pubmed.ncbi.nlm.nih.gov/42661420/", class: "I", level: "A", locator: "Table 3" }, false);
 assert.match(physician, /Class I · Level A · Table 3/);
+
+const url = "https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf";
+const quote = "Synthetic test sentence with 120 units.";
+const guideline = {
+  ...templates[0],
+  primary_source: {kind: "guideline", source_url: url, name: "VA/DoD test PDF", issuer: "VA/DoD", version: "v5.0, 2026"},
+  secondary_source: templates[0].primary_source,
+  source_excerpts: [{kind: "guideline_verbatim", source_url: url, url, text: quote,
+    strength: "Strong for", recommendation: 4, locator: "p. 12"}],
+  quiz_mode: "source_excerpt",
+  quiz_source_texts: {[url]: [quote]},
+  quiz_items: [{source_url: url, quote, answer: "120", start: quote.indexOf("120"), distractors: ["108", "132", "144"]}],
+};
+for (const [isVi, label, note] of [
+  [true, "Trích nguyên văn VA/DoD", "VA/DoD không bảo trợ"],
+  [false, "Verbatim from VA/DoD", "VA/DoD does not endorse"],
+]) {
+  context.renderEvolutionPipeline(guideline, isVi);
+  context.renderTrialsMatrix(guideline, isVi);
+  const citation = Dom.guidelineComparisonBanner.innerHTML;
+  const blockA = Dom.evolutionPipelineRow.innerHTML;
+  const blockB = Dom.trialsGridDeck.innerHTML;
+  assert.ok(citation.includes(url) && citation.includes("v5.0, 2026") && citation.includes(note));
+  assert.ok(blockA.includes(label) && blockA.includes("GRADE: Strong for · p. 12") && blockA.includes(url));
+  assert.doesNotMatch(blockA + citation, /PMID|entered by a physician/);
+  assert.match(blockB, /pubmed\.ncbi\.nlm\.nih\.gov\/42842238/);
+  assert.ok(!blockB.includes(quote));
+}
+assert.equal(context.renderSourceExcerpt({...guideline.source_excerpts[0], source_url: "https://evil.example/"}, false), "");
+const ClinicalQuiz = require("../clinical_mcq.js");
+const {todayLesson} = require("../generate_quiz_sets.js");
+const course = ClinicalQuiz.sourceCourse(guideline);
+assert.equal(course.items.length, 1);
+assert.equal(course.items[0].source_url, url);
+assert.ok(!("pmid" in course.items[0]));
+const question = ClinicalQuiz.reviewQuestion(guideline, 0, 0, "en", "normal");
+assert.match(question.question, /VA\/DoD.*____/);
+assert.equal(question.source_url, url);
+assert.doesNotMatch(question.explanation, /PMID/);
+assert.equal(ClinicalQuiz.sourceCourse({...guideline, quiz_items: []}), null);
+assert.equal(ClinicalQuiz.sourceCourse({...guideline,
+  quiz_items: [{...guideline.quiz_items[0], source_url: "https://evil.example/"}]}), null);
+assert.equal(todayLesson({briefings: [guideline]}, guideline.date), null);
 console.log("recent lesson rendering ok");

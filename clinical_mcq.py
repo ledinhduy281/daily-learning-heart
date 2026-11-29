@@ -30,10 +30,14 @@ def alternatives(text, numeric_only=False, target=None):
     return [(text, original)] + [(text[:start] + r + text[end:], r) for r in replacements]
 
 
-def _guideline_pmid(primary):
+def _source_identity(source):
+    return source.get('pmid') or source.get('source_url')
+
+
+def _guideline_identity(primary):
     if primary.get('lesson_format') == 'single_source':
         source = primary.get('primary_source') or {}
-        return source.get('pmid') if source.get('kind') == 'guideline' else None
+        return _source_identity(source) if source.get('kind') == 'guideline' else None
     return primary['guideline_evolution']['current_guideline']['pmid']
 
 
@@ -45,8 +49,13 @@ def validated_source_items(primary):
     guideline = (evolution.get('current_guideline') or {}).get('pmid')
     evidence = primary.get('supporting_evidence') or {}
     allowed = {guideline}
+    guideline_url = None
     if primary.get('lesson_format') == 'single_source':
-        allowed = {(primary.get('primary_source') or {}).get('pmid')}
+        source = primary.get('primary_source') or {}
+        allowed = {source.get('pmid')}
+        url = source.get('source_url')
+        if source.get('kind') == 'guideline' and not source.get('pmid') and isinstance(url, str) and url.startswith('https://'):
+            guideline_url = url
     elif (guideline and evolution.get('recommendation_id') and evidence.get('guideline_pmid') == guideline
             and evidence.get('recommendation_id') == evolution['recommendation_id']):
         allowed.add(evidence.get('pmid'))
@@ -55,9 +64,12 @@ def validated_source_items(primary):
         if not isinstance(item, dict):
             continue
         pmid, quote, answer, start, choices = (item.get(k) for k in ('pmid', 'quote', 'answer', 'start', 'distractors'))
-        if not isinstance(pmid, str) or not re.fullmatch(r'[1-9][0-9]{0,8}', pmid) or pmid not in allowed:
+        if 'source_url' in item:
+            if 'pmid' in item or not guideline_url or item['source_url'] != guideline_url:
+                continue
+        elif not isinstance(pmid, str) or not re.fullmatch(r'[1-9][0-9]{0,8}', pmid) or pmid not in allowed:
             continue
-        source = sources.get(pmid)
+        source = sources.get(_source_identity(item))
         if not isinstance(source, list) or not isinstance(quote, str) or not quote.strip() or quote not in source:
             continue
         if not isinstance(answer, str) or not answer or type(start) is not int or start < 0:
@@ -91,7 +103,8 @@ def build_source_review_question(primary, slot_idx, question_index, lang, diffic
 
 def matches_source_question(current, canonical):
     return bool(canonical and current['generation'].get('source_id') == canonical['generation']['source_id']
-                and all(current.get(k) == canonical[k] for k in ('options', 'correct_key', 'source_quote', 'source_pmid')))
+                and all(current.get(k) == canonical.get(k)
+                        for k in ('options', 'correct_key', 'source_quote', 'source_pmid', 'source_url')))
 
 
 def migrate_source_review(primary, state, lang):
@@ -121,7 +134,10 @@ def _source_mcq(primary, slot_idx, variant_idx, lang, difficulty, source_id):
     if not available:
         return None
     key, item = available[variant_idx % len(available)]
-    answer, quote, start, pmid = (item[k] for k in ('answer', 'quote', 'start', 'pmid'))
+    answer, quote, start = (item[k] for k in ('answer', 'quote', 'start'))
+    identity = _source_identity(item)
+    citation = f"PMID {item['pmid']}" if 'pmid' in item else primary['primary_source'].get('issuer', identity)
+    reference = {'source_pmid': item['pmid']} if 'pmid' in item else {'source_url': item['source_url']}
     texts = [answer, *item['distractors']]
     offset = (variant_idx + variant_idx // 4) % 4
     order = [(i - offset) % 4 for i in range(4)]
@@ -129,18 +145,19 @@ def _source_mcq(primary, slot_idx, variant_idx, lang, difficulty, source_id):
     correct = 'ABCD'[offset]
     prompt = 'Complete the verbatim source excerpt' if en else 'Điền vào chỗ trống trong trích đoạn nguyên văn'
     explanation = 'Correct answer' if en else 'Đáp án đúng'
-    kind = 'guideline' if pmid == _guideline_pmid(primary) else 'trial'
+    guideline = _guideline_identity(primary)
+    kind = 'guideline' if identity == guideline else 'trial'
     idx = 0 if kind == 'guideline' else 1
     return {
-        'question': f'{prompt} (PMID {pmid}): {quote[:start]}____{quote[start + len(answer):]}',
+        'question': f'{prompt} ({citation}): {quote[:start]}____{quote[start + len(answer):]}',
         'options': [{'key': 'ABCD'[i], 'text': texts[n]} for i, n in enumerate(order)],
         'correct_key': correct,
-        'explanation': f'{explanation}: {correct}. “{quote}” (PMID {pmid})',
-        'source_quote': quote, 'source_pmid': pmid,
+        'explanation': f'{explanation}: {correct}. “{quote}” ({citation})',
+        'source_quote': quote, **reference,
         'option_ids': {'ABCD'[i]: str(n) for i, n in enumerate(order)},
         'generation': {'slot_idx': slot_idx, 'variant_idx': variant_idx, 'source_id': key, 'difficulty': difficulty},
         'question_kind': kind, 'difficulty': difficulty, 'subskill_idx': idx,
-        'required_subskills': sorted({0 if row['pmid'] == _guideline_pmid(primary) else 1
+        'required_subskills': sorted({0 if _source_identity(row) == guideline else 1
                                       for _, row in items}),
         'option_kinds': {c: kind for c in 'ABCD'},
         'distractor_types': {c: 'numeric' for c in 'ABCD' if c != correct},

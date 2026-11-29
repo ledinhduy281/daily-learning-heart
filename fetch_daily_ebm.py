@@ -2186,9 +2186,15 @@ def _compose_deterministic_ebm_answer(
     seen_p: set[str] = set()
     for src in (pubmed_hits + (primary.get("pubmed_anchors") or [])):
         pm = str(src.get("pmid", "")).strip()
-        if not pm or pm in seen_p:
+        identity = pm or src.get("source_url")
+        if not identity or identity in seen_p:
             continue
-        seen_p.add(pm)
+        seen_p.add(identity)
+        if not pm:
+            sources.append(src)
+            if len(sources) >= 5:
+                break
+            continue
         sources.append({
             "pmid": pm,
             "title": src.get("title", ""),
@@ -2682,7 +2688,7 @@ def answer_ebm_chat_query(req_data: dict) -> dict:
     primary = top_briefings[0]
 
     pubmed_hits: list[dict] = []
-    if include_pubmed:
+    if include_pubmed and not (primary.get("primary_source") or {}).get("source_url"):
         pm_query = _build_pubmed_chat_query(search_query, primary)
         pubmed_hits = _fetch_pubmed_with_abstracts(pm_query, max_results=2, question=search_query)
 

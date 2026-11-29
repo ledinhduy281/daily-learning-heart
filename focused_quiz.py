@@ -48,7 +48,8 @@ EXCERPTS = {
 }
 
 
-def build_source_quiz(pmid, marked_passages=None):
+def build_source_quiz(pmid, marked_passages=None, *, source_url=None):
+    identity = {"source_url": source_url} if source_url is not None else {"pmid": pmid}
     passages, items = [], []
     for marked in EXCERPTS.get(pmid, ()) if marked_passages is None else marked_passages:
         quote = marked.replace("[[", "").replace("]]", "")
@@ -62,6 +63,6 @@ def build_source_quiz(pmid, marked_passages=None):
             offsets = (-1, 1, 2) if float(number) >= step else (1, 2, 3)
             grouping = "," if "," in answer else ""
             distractors = [f"{float(number) + n * step:{grouping}.{decimals}f}{suffix}" for n in offsets]
-            items.append({"pmid": pmid, "quote": quote, "answer": answer,
+            items.append({**identity, "quote": quote, "answer": answer,
                           "start": match.start() - 4 * index, "distractors": distractors})
-    return {"quiz_source_texts": {pmid: passages}, "quiz_items": items}
+    return {"quiz_source_texts": {source_url if source_url is not None else pmid: passages}, "quiz_items": items}
