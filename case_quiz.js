@@ -135,10 +135,19 @@ const CaseQuiz = (() => {
   function grounding(lesson) {
     const source = lesson && lesson.primary_source || {};
     const pmid = typeof source.pmid === 'string' ? source.pmid : '';
-    const excerpts = (lesson && lesson.quiz_source_texts && lesson.quiz_source_texts[pmid] || [])
+    const source_url = lesson?.lesson_format === 'single_source' && source.kind === 'guideline' &&
+      !source.pmid && typeof source.source_url === 'string' && source.source_url.startsWith('https://')
+      ? source.source_url : '';
+    const excerpts = (lesson && lesson.quiz_source_texts && lesson.quiz_source_texts[pmid || source_url] || [])
       .filter(t => typeof t === 'string' && t.trim());
-    return {pmid, kind: source.kind || '', title: source.title || source.name || '', excerpts,
+    return {pmid, ...(source_url ? {source_url, citation: guidelineCitation(source)} : {}),
+      kind: source.kind || '', title: source.title || source.name || '', excerpts,
       imagingPci: excerpts.some(comparesImagingPci)};
+  }
+
+  function guidelineCitation(source) {
+    const label = [source.issuer, source.version].filter(Boolean).join(' ');
+    return label ? `${label} (${source.source_url})` : source.source_url;
   }
 
   const citedExcerpts = item => item?.quotes ?? [item?.quote];
@@ -594,7 +603,9 @@ const CaseQuiz = (() => {
 
   function rejectReason(item, ground) {
     if (!item || typeof item !== 'object' || !['theory', 'case'].includes(item.type)) return 'shape';
-    if (item.pmid !== ground.pmid || !/^[1-9][0-9]{0,8}$/.test(ground.pmid)) return 'pmid';
+    if (ground.source_url) {
+      if (Object.hasOwn(item, 'pmid') || item.source_url !== ground.source_url) return 'source_url';
+    } else if (item.pmid !== ground.pmid || !/^[1-9][0-9]{0,8}$/.test(ground.pmid)) return 'pmid';
     if (item.quotes !== undefined) {
       if (item.type !== 'case' || item.quote !== undefined || !Array.isArray(item.quotes) || item.quotes.length !== MAX_CASE_EXCERPTS ||
           new Set(item.quotes).size !== item.quotes.length ||
@@ -632,7 +643,8 @@ const CaseQuiz = (() => {
   function clean(item) {
     const pick = (o, l) => squash(o[l]);
     const citation = item.quotes ? {quotes: item.quotes.slice()} : {quote: squash(item.quote)};
-    return {type: item.type, pmid: item.pmid, ...citation, answer: item.answer,
+    const identity = item.pmid ? {pmid: item.pmid} : {source_url: item.source_url};
+    return {type: item.type, ...identity, ...citation, answer: item.answer,
       stem_vi: squash(item.stem_vi), stem_en: squash(item.stem_en),
       explanation_vi: squash(item.explanation_vi), explanation_en: squash(item.explanation_en),
       options: item.options.map(o => ({vi: pick(o, 'vi'), en: pick(o, 'en')})), ai_generated: item.ai_generated !== false};
@@ -747,19 +759,24 @@ const CaseQuiz = (() => {
 
   const subskill = (item, sourceKind) => item.type === 'case' ? 3 : sourceKind === 'guideline' ? 0 : 1;
 
-  function question(item, lang, slotIdx, variantIdx, sourceId, difficulty, sourceKind, required) {
+  function question(item, lang, slotIdx, variantIdx, sourceId, difficulty, sourceKind, required, guidelineLabel) {
     const l = lang === 'en' ? 'en' : 'vi', en = l === 'en';
     const offset = (variantIdx + Math.floor(variantIdx / 4)) % 4, correctIdx = KEYS.indexOf(item.answer);
     const order = KEYS.map((_, j) => (j - offset + correctIdx + 4) % 4);
     const correct = KEYS[order.indexOf(correctIdx)];
     const label = item.type === 'case' ? (en ? 'Clinical case' : 'Tình huống lâm sàng') : (en ? 'Theory' : 'Lý thuyết');
     const ai = item.ai_generated !== false;
+    const sourceUrl = item.pmid ? '' : item.source_url;
+    const citation = sourceUrl ? guidelineLabel || sourceUrl : `PMID ${item.pmid}`;
+    const quotes = sourceUrl ? citedExcerpts(item) : [item.quote];
+    const quoted = sourceUrl ? quotes.join('” “') : item.quote;
     return {
-      question: `${label} (PMID ${item.pmid}): ${item['stem_' + l]}`,
+      question: `${label} (${citation}): ${item['stem_' + l]}`,
       options: KEYS.map((key, j) => ({key, text: item.options[order[j]][l]})), correct_key: correct,
-      explanation: `${en ? 'Correct answer' : 'Đáp án đúng'}: ${correct}. ${item['explanation_' + l]} “${item.quote}” (PMID ${item.pmid}).` +
+      explanation: `${en ? 'Correct answer' : 'Đáp án đúng'}: ${correct}. ${item['explanation_' + l]} “${quoted}” (${citation}).` +
         (ai ? ` ${AI_NOTE[l]}` : ''),
-      source_quote: item.quote, source_pmid: item.pmid, ai_generated: ai, case_type: item.type,
+      source_quote: quotes[0], ...(sourceUrl ? {source_url: sourceUrl} : {source_pmid: item.pmid}),
+      ai_generated: ai, case_type: item.type,
       option_ids: Object.fromEntries(KEYS.map((key, j) => [key, String(order[j])])),
       generation: {slot_idx: slotIdx, variant_idx: variantIdx, source_id: sourceId, difficulty},
       question_kind: item.type === 'case' ? 'case' : 'theory', difficulty, subskill_idx: subskill(item, sourceKind),
@@ -777,7 +794,7 @@ const CaseQuiz = (() => {
     const item = course.items[state?.index];
     const previous = (state.history || []).slice(0, state.result ? -1 : undefined);
     const variant = state.index + previous.filter(i => i === state.index).length;
-    return item ? question(item, lang, 0, variant, '', item.tier, '', []) : null;
+    return item ? question(item, lang, 0, variant, '', item.tier, '', [], course.guidelineCitation) : null;
   }
 
   function spacedRecall(state, index) {

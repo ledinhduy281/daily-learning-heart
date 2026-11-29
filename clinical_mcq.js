@@ -69,7 +69,8 @@ const ClinicalQuiz = (() => {
         const start = Array.from(quote.slice(0, match.index)).length;
         const answer = match[0];
         const choices = alternatives(quote, true, {numeric: true, value: answer.slice(0, -1), start: match.index, end: match.index + answer.length - 1});
-        addIndependent({pmid: ground.pmid, quote, start, answer, distractors: choices.slice(1).map(([, n]) => n + '%')});
+        const identity = ground.source_url ? {source_url: ground.source_url} : {pmid: ground.pmid};
+        addIndependent({...identity, quote, start, answer, distractors: choices.slice(1).map(([, n]) => n + '%')});
         if (rows.length >= 4) break;
       }
     }
@@ -93,7 +94,7 @@ const ClinicalQuiz = (() => {
     const skills = [];
     if (theory.length) skills.push({vi: 'Đọc kết quả từ nguồn', en: 'Interpret source findings'});
     if (applications.length) skills.push({vi: 'Áp dụng vào lâm sàng', en: 'Apply findings clinically'});
-    return {compact: true, items, skills};
+    return {compact: true, items, skills, ...(ground.source_url ? {guidelineCitation: ground.citation} : {})};
   }
 
   function aiItems(primary) {
@@ -102,6 +103,8 @@ const ClinicalQuiz = (() => {
     const generated=set?.version===undefined&&typeof set?.set_id==='string'?cases.validateSet(primary,set.items):[];
     if (generated.length) return generated.map((item,i)=>[`gen:${set.set_id}:${i}`,item]);
     const ground=cases.grounding(primary);
+    const pack=ground.source_url && cases.validateCaseSet(primary,set);
+    if (pack) return pack.items.map((item,i)=>[`case:${pack.set_id}:${i}`,item]);
     return (Array.isArray(primary.case_quiz_items)?primary.case_quiz_items:[]).map((item,i)=>[`case:${i}`,item])
       .filter(([,item])=>cases.validItem(item,ground));
   }
@@ -120,7 +123,8 @@ const ClinicalQuiz = (() => {
     const kind=primary.primary_source?.kind;
     const required=[...new Set([...ai.map(([,item])=>cases.subskill(item,kind)),
       ...(sourceId.startsWith('gen:')?[]:sourceItems(primary).map(()=>kind==='guideline'?0:1))])].sort();
-    return cases.question(found[1],lang,slotIdx,variantIdx,sourceId,difficulty,kind,required);
+    return cases.question(found[1],lang,slotIdx,variantIdx,sourceId,difficulty,kind,required,
+      found[1].source_url ? cases.grounding(primary).citation : undefined);
   }
   function reviewQuestion(primary,slotIdx,questionIndex,lang,difficulty) {
     const id = sourceReviewIds(primary)[questionIndex];

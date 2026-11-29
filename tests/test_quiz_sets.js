@@ -870,5 +870,108 @@ const quiet = () => {};
     date: "2026-11-29", fetchImpl: nov29Run.fetchImpl, log: quiet}), 3,
   "a November 28 pause must not block November 29, including forced regeneration");
   assert.equal(nov29Run.calls.filter(call => call.mode === "generate").length, 3);
+  const browser = {window: {}};
+  vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), browser);
+  const guideline = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-11-26-p1-focused");
+  const source_url = guideline.primary_source.source_url;
+  const sourceText = guideline.quiz_source_texts[source_url];
+  const guidelineRoot = path.join(root, "guideline");
+  const guidelineData = path.join(guidelineRoot, "data");
+  fs.mkdirSync(guidelineData, {recursive: true});
+  fs.writeFileSync(path.join(guidelineData, "briefings.js"),
+    "window.EBM_BRIEFINGS_DATA = " + JSON.stringify({briefings: [guideline]}) + ";");
+  const guidelineSetPath = path.join(guidelineData, "quiz_sets.js");
+  const options = (en, vi) => [{en, vi},
+    {en: "Use a fixed goal regardless of individual preferences", vi: "Dùng đích cố định bất kể lựa chọn của từng người"},
+    {en: "Base the goal only on the family’s preference", vi: "Chỉ dựa vào lựa chọn của gia đình để đặt mục tiêu"},
+    {en: "Treat the goal as a diagnostic threshold", vi: "Xem mục tiêu điều trị là ngưỡng chẩn đoán"}];
+  const vignette = [
+    ["At a primary care appointment", "Tại buổi khám ban đầu"],
+    ["During a routine follow-up", "Trong lần tái khám thường quy"],
+    ["At a visit to review treatment preferences", "Tại buổi khám để xem xét lựa chọn điều trị"]
+  ];
+  const casesFor = ([en, vi]) => [
+    {excerpt: 1, stem_en: `${en}, an adult with hypertension asks how to choose a systolic goal. What should the clinician discuss?`,
+      stem_vi: `${vi}, một người lớn bị tăng huyết áp hỏi cách chọn đích huyết áp tâm thu. Bác sĩ nên thảo luận điều gì?`,
+      options: options("A systolic goal below 130 mmHg, accounting for individual preferences",
+        "Đích huyết áp tâm thu dưới 130 mmHg, có xét lựa chọn của từng người"),
+      explanation_en: "The guideline recommends a systolic goal below 130 mmHg, depending on patient characteristics and preferences.",
+      explanation_vi: "Hướng dẫn khuyến cáo đích huyết áp tâm thu dưới 130 mmHg, tùy đặc điểm và lựa chọn của từng người."},
+    {excerpt: 2, stem_en: `${en}, a middle-aged adult with hypertension asks about a diastolic treatment goal. What should the clinician discuss?`,
+      stem_vi: `${vi}, một người trung niên bị tăng huyết áp hỏi về đích điều trị tâm trương. Bác sĩ nên thảo luận điều gì?`,
+      options: options("A diastolic goal below 90 mmHg, accounting for individual preferences",
+        "Đích huyết áp tâm trương dưới 90 mmHg, có xét lựa chọn của từng người"),
+      explanation_en: "The guideline suggests a diastolic goal below 90 mmHg for people with hypertension aged 30 or older.",
+      explanation_vi: "Hướng dẫn gợi ý đích tâm trương dưới 90 mmHg với người tăng huyết áp từ 30 tuổi trở lên."},
+    {excerpt: 3, stem_en: `${en}, a patient with hypertension asks whether to choose the lower diastolic target. What should the clinician say about the evidence?`,
+      stem_vi: `${vi}, người bị tăng huyết áp hỏi có nên chọn đích tâm trương thấp hơn hay không. Bác sĩ nên giải thích gì về bằng chứng?`,
+      options: [{en: "Evidence is insufficient to favor or oppose the lower goal", vi: "Chưa đủ bằng chứng để ủng hộ hay phản đối đích thấp hơn"},
+        {en: "Evidence favors the lower goal for everyone", vi: "Bằng chứng ủng hộ đích thấp hơn cho mọi người"},
+        {en: "Evidence rules out the lower goal", vi: "Bằng chứng loại trừ đích thấp hơn"},
+        {en: "Evidence proves the goals are equivalent", vi: "Bằng chứng chứng minh hai đích tương đương"}],
+      explanation_en: "There is insufficient evidence to recommend for or against the lower diastolic goal.",
+      explanation_vi: "Chưa đủ bằng chứng để khuyến cáo thuận hay chống đích huyết áp tâm trương thấp hơn."}
+  ].map(item => ({type: "case", source_url, answer: "A", ...item}));
+  const guidelineArgs = {root: guidelineRoot, env, date: guideline.date, log: quiet};
+  let guidelineRound = 0, verifiedRounds = 0;
+  assert.equal(await main({...guidelineArgs, fetchImpl: async (_, request) => {
+    const [system, user] = requestBody(request).messages.map(m => m.content);
+    if (system.startsWith("Independently answer")) {
+      verifiedRounds++;
+      assert.match(system, /supported as written in BOTH languages/);
+      for (const quote of sourceText) assert.ok(user.includes(quote));
+      return reply({answers: [["A"], ["A"], ["A"]],
+        explanations: Array.from({length: 3}, () => ({en: true, vi: true, primary: true}))});
+    }
+    assert.ok(system.includes(`source_url ("${source_url}")`));
+    assert.doesNotMatch(system, /pmid \("/);
+    assert.ok(user.includes(`VA/DoD v5.0, 2026 (${source_url})`));
+    return reply({questions: casesFor(vignette[guidelineRound++])});
+  }}), 3);
+  assert.equal(verifiedRounds, 3);
+  const published = fs.readFileSync(guidelineSetPath, "utf8");
+  vm.runInNewContext(published, browser);
+  const guidelineSets = browser.window.EBM_QUIZ_SETS.sets[guideline.id];
+  assert.equal(guidelineSets.length, 3);
+  for (const set of guidelineSets) {
+    assert.ok(set.items.every(item => item.source_url === source_url && !Object.hasOwn(item, "pmid")));
+    assert.ok(CaseQuiz.validateCaseSet(guideline, set));
+    const lessonWithCases = {...guideline, generated_quiz: set};
+    const compact = ClinicalQuiz.sourceCourse(lessonWithCases);
+    assert.equal(compact.items.length, 6);
+    assert.equal(compact.items.filter(item => item.type === "theory").length, 3);
+    assert.equal(compact.items.filter(item => item.type === "case").length, 3);
+    for (const lang of ["vi", "en"]) {
+      const shown = CaseQuiz.courseQuestion(compact, {index: 1}, lang);
+      const direct = ClinicalQuiz.reviewQuestion(lessonWithCases, 0, 3, lang);
+      for (const question of [shown, direct]) {
+        assert.equal(question.case_type, "case");
+        assert.equal(question.source_url, source_url);
+        assert.ok(question.question.includes(`VA/DoD v5.0, 2026 (${source_url})`));
+        assert.doesNotMatch(question.explanation, /PMID/);
+        assert.ok(question.explanation.includes(sourceText[0]));
+      }
+    }
+  }
+  const invalid = casesFor(vignette[0]);
+  invalid[0].source_url = "https://example.org/uncited.pdf";
+  invalid[1].options[0].en = "A diastolic goal below 75 mmHg";
+  invalid[2].pmid = guideline.secondary_source.pmid;
+  const rejectedGuideline = [];
+  assert.equal(await main({...guidelineArgs, env: {...env, REGENERATE_QUIZ_SETS: "true"},
+    log: msg => rejectedGuideline.push(msg), fetchImpl: async (_, request) => {
+      assert.doesNotMatch(requestBody(request).messages[0].content, /^Independently answer/);
+      return reply({questions: invalid});
+    }}), 0);
+  assert.match(rejectedGuideline.join("\n"), /Rejected case item 1: source_url/);
+  assert.match(rejectedGuideline.join("\n"), /Rejected case item 2: numbers/);
+  assert.match(rejectedGuideline.join("\n"), /Rejected case item 3: source_url/);
+  assert.equal(fs.readFileSync(guidelineSetPath, "utf8"), published);
+  for (const primary_source of [
+    {...guideline.primary_source, kind: "expert_consensus"},
+    {...guideline.primary_source, source_url: source_url.replace("https:", "http:")},
+    {...guideline.primary_source, pmid: guideline.secondary_source.pmid}
+  ]) assert.equal(CaseQuiz.grounding({...guideline, primary_source}).excerpts.length, 0);
+  console.log("VA/DoD mock: published three six-question sets, rendered URL citations in VI/EN, rejected ungrounded cases: OK");
   console.log("Case-only generation: three cases per set, selective repairs, independent re-solve, no-key theory fallback: OK");
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(root, {recursive: true, force: true}));
