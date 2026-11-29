@@ -747,6 +747,102 @@ window.EBM_QUIZ_SETS = {
      }
     ]
    }
+  ],
+  "ebm-2026-11-29-p4-focused": [
+   {
+    "version": 3,
+    "set_id": "2026-11-29-cases-17f06b4f2218",
+    "model": "openai/gpt-oss-120b",
+    "items": [
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.",
+      "answer": "A",
+      "stem_vi": "Bệnh nhân 68 tuổi có rung nhĩ, sau khi được can thiệp mạch vành (PCI) và đặt stent, đang trong giai đoạn 14 ngày đầu sau thủ thuật. Bác sĩ muốn biết liệu việc dùng thuốc kháng đông đường uống trực tiếp (DOAC) kết hợp với thuốc ức chế P2Y12 có làm tăng nguy cơ huyết khối trong stent chắc chắn hoặc có thể so với việc dùng VKA kết hợp với liệu pháp kháng platelet đơn (SAPT) không?",
+      "stem_en": "A 68‑year‑old patient with atrial fibrillation undergoes PCI with stent placement and is now in the first 14‑day post‑procedure period. The clinician wants to know whether a regimen of a direct oral anticoagulant (DOAC) plus a P2Y12 inhibitor increases the risk of definite/probable stent thrombosis compared with vitamin‑K antagonist (VKA) plus single antiplatelet therapy (SAPT).",
+      "explanation_vi": "Nghiên cứu cho thấy trong phân tích 14‑ngày, bệnh nhân nhận DOAC + P2Y12 inhibitor có nguy cơ tăng huyết khối trong stent chắc chắn hoặc có thể so với các nhóm khác, như được mô tả trong đoạn trích [2].",
+      "explanation_en": "The 14‑day landmark analysis reported an increased risk of definite/probable stent thrombosis with DOAC plus P2Y12 inhibitor, as stated in excerpt [2].",
+      "options": [
+       {
+        "vi": "DOAC cộng với thuốc ức chế P2Y12",
+        "en": "DOAC plus P2Y12 inhibitor"
+       },
+       {
+        "vi": "VKA cộng với SAPT",
+        "en": "VKA plus SAPT"
+       },
+       {
+        "vi": "VKA cộng với DAPT",
+        "en": "VKA plus DAPT"
+       },
+       {
+        "vi": "DOAC cộng với DAPT",
+        "en": "DOAC plus DAPT"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).",
+      "answer": "A",
+      "stem_vi": "Trong cùng bệnh nhân sau PCI, bác sĩ cân nhắc việc giảm nguy cơ chảy máu trong não. Thuốc nào được báo cáo là giảm chảy máu trong não so với VKA + DAPT?",
+      "stem_en": "For the same post‑PCI patient, the physician is concerned about intracranial bleeding. Which regimen was reported to lower intracranial hemorrhage compared with VKA plus DAPT?",
+      "explanation_vi": "Đoạn trích [3] cho biết DOAC + P2Y12 inhibitor giảm chảy máu trong não so với VKA + DAPT (0.21, 0.07‑0.64).",
+      "explanation_en": "Excerpt [3] reports that DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07‑0.64).",
+      "options": [
+       {
+        "vi": "DOAC cộng với thuốc ức chế P2Y12",
+        "en": "DOAC plus P2Y12 inhibitor"
+       },
+       {
+        "vi": "VKA cộng với SAPT",
+        "en": "VKA plus SAPT"
+       },
+       {
+        "vi": "VKA cộng với DAPT",
+        "en": "VKA plus DAPT"
+       },
+       {
+        "vi": "DOAC cộng với DAPT",
+        "en": "DOAC plus DAPT"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.",
+      "answer": "A",
+      "stem_vi": "Một bệnh nhân 68 tuổi có rung tim và vừa trải qua can thiệp mạch vành qua da (PCI) với đặt stent. Trong giai đoạn 14 ngày đầu sau PCI, bác sĩ muốn biết liệu việc dùng thuốc chống đông trực tiếp (DOAC) cộng với thuốc ức chế P2Y12 có làm tăng nguy cơ huyết khối trong stent chắc chắn hoặc có thể so với việc dùng VKA cộng với liệu pháp kháng platelet đơn (SAPT) không?",
+      "stem_en": "A 68‑year‑old patient with atrial fibrillation has just undergone percutaneous coronary intervention (PCI) with stent placement. In the first 14‑day landmark period after PCI, the physician wants to know whether a regimen of a direct oral anticoagulant (DOAC) plus a P2Y12 inhibitor increases the risk of definite or probable stent thrombosis compared with vitamin K antagonist (VKA) plus single antiplatelet therapy (SAPT).",
+      "explanation_vi": "Theo phân tích 14‑ngày, bệnh nhân nhận DOAC + P2Y12 inhibitor có nguy cơ tăng về nhồi máu cơ tim và huyết khối trong stent chắc chắn hoặc có thể so với VKA + SAPT trong giai đoạn sớm sau PCI (excerpt 2).",
+      "explanation_en": "The 14‑day landmark analysis showed that patients receiving DOAC plus a P2Y12 inhibitor had an increased risk of myocardial infarction and definite/probable stent thrombosis compared with those on VKA plus SAPT in the early post‑PCI period (excerpt 2).",
+      "options": [
+       {
+        "vi": "Tăng nguy cơ",
+        "en": "Increased risk"
+       },
+       {
+        "vi": "Giảm nguy cơ",
+        "en": "Decreased risk"
+       },
+       {
+        "vi": "Không khác biệt về nguy cơ",
+        "en": "No difference in risk"
+       },
+       {
+        "vi": "Không có dữ liệu về nguy cơ",
+        "en": "No data on risk"
+       }
+      ],
+      "ai_generated": true
+     }
+    ]
+   }
   ]
  }
 };
