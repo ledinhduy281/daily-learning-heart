@@ -92,6 +92,7 @@
   <script src="cloud_sync.js"></script>
   <script src="search_ranking.js"></script>
   <script src="evidence_feed.js"></script>
+  <script src="usage_ping.js"></script>
 
   <style>
     /* ==========================================================================
@@ -4682,6 +4683,7 @@
           </div>
         </details>
         <p class="profile-note profile-status" id="cloudSyncStatus" role="status" aria-live="polite"></p>
+        <label hidden><input type="checkbox" id="usageConsent"> <span class="profile-note">Gửi mã trình duyệt ngẫu nhiên để đếm lượt sử dụng (không gửi tiến độ hay chat) / Share a random browser ID to count usage (no progress or chats).</span></label>
       </div>
     </div>
   </div>
@@ -5432,6 +5434,7 @@
       scheduleDailyRefresh();
       loadDailyEvidence();
       window.addEventListener("online", loadDailyEvidence);
+      if (typeof UsagePing !== "undefined") UsagePing.mount(document.getElementById("usageConsent"));
       if ("serviceWorker" in navigator && !isFileOrigin()) {
         navigator.serviceWorker.register("offline.js").catch(() => {});
       }

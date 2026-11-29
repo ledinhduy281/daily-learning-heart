@@ -225,7 +225,7 @@ class EvidenceWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", next(step for step in steps if "pipeline.validate_lesson" in step.get("run", "")))
         for asset in ("index.html", "icon.svg", "manifest.json", "clinical_distractors.js", "case_quiz.js",
                       "clinical_mcq.js", "device_profile.js", "sync_config.js", "cloud_sync.js",
-                      "search_ranking.js", "evidence_feed.js", "offline.js"):
+                      "search_ranking.js", "evidence_feed.js", "offline.js", "usage_ping.js"):
             (self.root / asset).touch()
         data = self.root / "data"
         evidence = data / "pipeline"
