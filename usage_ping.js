@@ -9,13 +9,13 @@ const UsagePing = (() => {
     if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return null;
     let inFlight = false;
     let nextAttempt = 0;
-    const allowed = () => {
-      try { return storage.getItem(consent) === "yes"; }
+    const enabled = () => {
+      try { return storage.getItem(consent) !== "no"; }
       catch (_) { return false; }
     };
     const send = async () => {
       const instant = now();
-      if (!allowed() || !online() || instant.getTime() < nextAttempt) return;
+      if (!enabled() || !online() || instant.getTime() < nextAttempt) return;
       const date = dateFormat.format(instant);
       if (storage.getItem(lastDay) === date) return;
       let id = storage.getItem(identity);
@@ -28,7 +28,7 @@ const UsagePing = (() => {
         method:"POST", headers:{"Content-Type":"text/plain"}, body:JSON.stringify({id,date}),
         redirect:"follow", credentials:"omit", referrerPolicy:"no-referrer", signal:AbortSignal.timeout(8000)
       });
-      if (response.ok && (await response.json()).ok === true && allowed()) storage.setItem(lastDay,date);
+      if (response.ok && (await response.json()).ok === true) storage.setItem(lastDay,date);
     };
     const ping = async () => {
       if (inFlight) return;
@@ -42,8 +42,8 @@ const UsagePing = (() => {
       }
     };
     return {
-      allowed,ping,
-      setConsent(value) {
+      enabled,ping,
+      setEnabled(value) {
         try { storage.setItem(consent,value ? "yes" : "no"); }
         catch (_) { return; }
         if (value) void ping();
@@ -62,11 +62,11 @@ const UsagePing = (() => {
     });
     if (!usage) return;
     checkbox.closest("label").hidden = false;
-    checkbox.checked = usage.allowed();
-    checkbox.addEventListener("change", () => { usage.setConsent(checkbox.checked); checkbox.checked = usage.allowed(); });
+    checkbox.checked = !usage.enabled();
+    checkbox.addEventListener("change", () => { usage.setEnabled(!checkbox.checked); checkbox.checked = !usage.enabled(); });
     window.addEventListener("online",usage.ping);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) { checkbox.checked = usage.allowed(); void usage.ping(); }
+      if (!document.hidden) { checkbox.checked = !usage.enabled(); void usage.ping(); }
     });
     if (!document.hidden) void usage.ping();
   }

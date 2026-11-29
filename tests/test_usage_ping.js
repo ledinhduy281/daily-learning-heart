@@ -14,10 +14,8 @@ async function main() {
   assert.equal(create(),null);
   assert.equal(create({...config,url:"https://other.example/exec"}),null);
   const usage = create(config);
-  await usage.ping();
-  assert.equal(requests.length,0);
+  assert.equal(usage.enabled(),true);
   connected = false;
-  usage.setConsent(true);
   await usage.ping();
   assert.equal(requests.length,0);
   connected = true;
@@ -38,10 +36,18 @@ async function main() {
   assert.equal(requests.length,3);
   assert.equal(state.get("dlh-usage-last-day"),"2026-11-29");
   assert.equal(JSON.parse(requests[2].body).id,JSON.parse(requests[0].body).id);
-  usage.setConsent(false);
+  usage.setEnabled(false);
+  assert.equal(state.get("dlh-usage-consent"),"no");
   current = new Date("2026-11-29T17:02:00Z");
   await usage.ping();
   assert.equal(requests.length,3);
+  const reopened = create(config);
+  assert.equal(reopened.enabled(),false);
+  await reopened.ping();
+  assert.equal(requests.length,3);
+  reopened.setEnabled(true);
+  assert.equal(reopened.enabled(),true);
+  assert.equal(requests.length,4);
   console.log("usage ping tests passed");
 }
 main().catch(error => {console.error(error); process.exitCode = 1;});
