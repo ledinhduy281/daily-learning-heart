@@ -99,11 +99,50 @@ class EvidenceWorkflowTests(unittest.TestCase):
         trigger = self.workflow("daily_refresh")["on"]
         self.assertEqual([entry["cron"] for entry in trigger["schedule"]], [
             "7 17 * * *", "43 18 * * *", "11 20 * * *", "37 21 * * *",
-            "53 22 * * *", "17 23 * * *", "43 23 * * *",
+            "53 22 * * *", "17 23 * * *", "43 23 * * *", "47 23 * * *",
             "29 0 * * *", "3 2 * * *", "29 4 * * *", "3 7 * * *",
         ])
         self.assertNotIn("push", trigger)
         self.assertEqual(trigger["workflow_dispatch"]["inputs"]["regenerate_quiz_sets"]["default"], "false")
+
+    def test_daily_quiz_requires_an_unclaimed_vietnam_morning_slot(self):
+        steps = self.workflow("daily_refresh")["jobs"]["refresh-daily-pillar"]["steps"]
+        gate = next(step for step in steps if step.get("id") == "quiz_window")
+        claim = next(step for step in steps if step.get("id") == "quiz_attempt")
+        generation = next(step for step in steps if "node generate_quiz_sets.js" in step.get("run", ""))
+        self.assertLess(steps.index(gate), steps.index(claim))
+        self.assertLess(steps.index(claim), steps.index(generation))
+        self.assertEqual(generation["if"], "steps.quiz_attempt.outcome == 'success'")
+        self.assertEqual(generation["env"]["GROQ_FALLBACK_MODELS"], "none")
+        self.assertEqual(generation["env"]["QUIZ_GENERATION_TOKEN_BUDGET"], "80000")
+        fake_tools = (
+            'date() { printf "%s\\n" "$MOCK_DATE"; }\n'
+            'gh() { printf "%s\\n" "$2" > artifact-query; '
+            'if [[ "$MOCK_COUNT" == error ]]; then return 42; fi; echo "$MOCK_COUNT"; }\n'
+        )
+        for event, cron, clock, count, ref, eligible in (
+            ("schedule", "17 23 * * *", "0604", "0", "main", False),
+            ("schedule", "29 0 * * *", "0730", "0", "main", False),
+            ("schedule", "47 23 * * *", "0659", "0", "main", True),
+            ("schedule", "47 23 * * *", "0740", "1", "main", False),
+            ("workflow_dispatch", "", "0646", "0", "main", False),
+            ("workflow_dispatch", "", "0647", "0", "main", True),
+            ("workflow_dispatch", "", "0702", "1", "main", False),
+            ("workflow_dispatch", "", "0759", "0", "main", True),
+            ("workflow_dispatch", "", "0800", "0", "main", False),
+            ("workflow_dispatch", "", "0702", "0", "feature", False),
+            ("workflow_dispatch", "", "0702", "error", "main", False),
+        ):
+            with self.subTest(event=event, clock=clock, count=count, ref=ref):
+                result = self.bash(fake_tools + gate["run"], REF=f"refs/heads/{ref}", EVENT=event, CRON=cron,
+                                   MOCK_DATE=f"2026-12-01 {clock}", MOCK_COUNT=count,
+                                   RUNNER_TEMP=str(self.root), GITHUB_REPOSITORY="test/repo")
+                self.assertEqual(result.returncode, 42 if count == "error" else 0, result.stderr)
+                expected = "quiz-generation-2026-12-01"
+                self.assertEqual(self.output.read_text(), f"marker={expected}\n" if eligible else "")
+                if eligible:
+                    self.assertEqual((self.root / expected).read_text(), "2026-12-01\n")
+                    self.assertTrue((self.root / "artifact-query").read_text().strip().endswith(f"?name={expected}"))
 
     def test_current_vietnam_lesson_skips_source_fetch_in_early_and_late_slots(self):
         vn = timezone(timedelta(hours=7))

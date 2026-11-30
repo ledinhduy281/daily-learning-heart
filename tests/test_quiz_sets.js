@@ -766,6 +766,29 @@ const quiet = () => {};
   const tpd = () => new Response(JSON.stringify({error: {
     message: "Rate limit reached on tokens per day (TPD): Limit 200000, Used 199803, Requested 1089. Please try again in 6m25.344s.",
   }}), {status: 429, headers: {"Retry-After": "385", "x-ratelimit-remaining-tokens": "0"}});
+  const cappedLogs = [], capped = fakeGroq([], 200);
+  const cappedEnv = {...rerunEnv, GROQ_FALLBACK_MODELS: "none"};
+  const withinBudget = fakeGroq([], 200);
+  assert.equal(await main({root, env: {...cappedEnv, QUIZ_GENERATION_TOKEN_BUDGET: "80000"},
+    date, log: quiet, fetchImpl: withinBudget.fetchImpl}), 3);
+  const firstSetBudget = withinBudget.calls.slice(0, 2).reduce((sum, call) => sum + call.estimated, 0);
+  assert.equal(await main({root, env: {...cappedEnv, QUIZ_GENERATION_TOKEN_BUDGET: String(firstSetBudget)},
+    date, log: m => cappedLogs.push(m), fetchImpl: capped.fetchImpl}), 1);
+  assert.deepEqual(capped.calls.map(call => call.mode), ["generate", "solve"]);
+  assert.ok(cappedLogs.some(m => m.includes('"token-budget":1')));
+  assert.equal(read()[id].length, 1, "the budget stop retains only completed, re-solved sets");
+  const savedCappedSet = fs.readFileSync(setPath, "utf8"), noSolver = fakeGroq([], 200);
+  assert.equal(await main({root, env: {...cappedEnv, QUIZ_GENERATION_TOKEN_BUDGET: String(withinBudget.calls[0].estimated)},
+    date, log: quiet, fetchImpl: noSolver.fetchImpl}), 0);
+  assert.deepEqual(noSolver.calls.map(call => call.mode), ["generate"]);
+  assert.equal(fs.readFileSync(setPath, "utf8"), savedCappedSet, "an unverified set cannot replace a verified set");
+  const cappedModels = [];
+  assert.equal(await main({root, env: cappedEnv, date, log: quiet, fetchImpl: async (_, request) => {
+    cappedModels.push(requestBody(request).model);
+    return tpd();
+  }}), 0);
+  assert.deepEqual(cappedModels, [primaryModel], "no fallback model runs when the primary reaches its daily quota");
+  fs.writeFileSync(setPath, before);
   for (const capDuring of ["generate", "solve"]) {
     const primary = fakeGroq([], 200), fallback = fakeGroq([], 300);
     const calls = [], failoverLogs = [];
