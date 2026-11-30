@@ -11,6 +11,96 @@ const lesson = scope.window.EBM_BRIEFINGS_DATA.focused_lessons["2"];
 const pmid = lesson.primary_source.pmid;
 const quote = lesson.quiz_source_texts[pmid].find(t => t.includes("hazard ratio"));
 const options = labels => labels.map(t => ({vi: t, en: t}));
+
+const withdrawnNov29 = require("./fixtures/nov29_withdrawn_quiz_sets.json");
+const [[possessive], [badTranslation, significant]] =
+  withdrawnNov29.map(set => set.items);
+const afGround = {pmid: significant.pmid, excerpts: [...new Set(withdrawnNov29.flatMap(set =>
+  set.items.flatMap(CaseQuiz.citedExcerpts)))]};
+const afLesson = {quiz_mode: "source_excerpt", primary_source: {pmid: afGround.pmid},
+  quiz_source_texts: {[afGround.pmid]: afGround.excerpts}};
+const afVerdict = item => CaseQuiz.rejectReason(item, afGround);
+for (const set of withdrawnNov29) assert.equal(CaseQuiz.validateCaseSet(afLesson, set), null, set.set_id);
+assert.deepEqual(withdrawnNov29.map(set => set.items.map(afVerdict)),
+  [["projection", "projection", "application"], ["claims", "claims", "application"]]);
+const withoutSignificance = {...significant, options: significant.options.map(option => ({
+  en: option.en.replace(/^Significantly reduced/, "Reduced"),
+  vi: option.vi.replace(/^Giảm đáng kể/, "Giảm"),
+}))};
+assert.equal(afVerdict(withoutSignificance), "");
+assert.equal(afVerdict({...withoutSignificance, explanation_vi: withoutSignificance.explanation_vi
+  .replace("làm giảm", "làm giảm có ý nghĩa thống kê")}), "claims", "CI excluding 1 does not state significance");
+const explicitSignificance = significant.quote.replace("reduced", "significantly reduced");
+assert.equal(CaseQuiz.rejectReason({...significant, quote: explicitSignificance},
+  {...afGround, excerpts: [explicitSignificance]}), "");
+const explicitNonSignificance = significant.quote + " The reduction was not statistically significant.";
+assert.equal(CaseQuiz.rejectReason({...significant, quote: explicitNonSignificance},
+  {...afGround, excerpts: [explicitNonSignificance]}), "claims", "explicit non-significance does not support a positive claim");
+const arniPmid = "43012096";
+const arniQuote = "There was no significant difference in the incidence of hyperkalaemia >5.5 mmol/L between groups, while ARNi were associated with a higher incidence of symptomatic hypotension (RR: 1.54, CI 95%: 1.35-1.76; I2 = 69%; P < .001).";
+const arniCase = {type: "case", pmid: arniPmid, quote: arniQuote, answer: "A",
+  stem_en: "A clinician reviewing ARNI therapy for a patient with heart failure asks what the analysis reported about symptomatic hypotension.",
+  stem_vi: "Bác sĩ xem xét liệu pháp ARNI ở người suy tim và hỏi phân tích ghi nhận gì về hạ huyết áp có triệu chứng.",
+  options: [{en: "No significant difference", vi: "Không có khác biệt có ý nghĩa thống kê"},
+    {en: "Lower rate", vi: "Tỷ lệ thấp hơn"}, {en: "Higher rate", vi: "Tỷ lệ cao hơn"},
+    {en: "Not reported", vi: "Không được báo cáo"}],
+  explanation_en: "There was no significant difference in symptomatic hypotension.",
+  explanation_vi: "Không có khác biệt có ý nghĩa thống kê về hạ huyết áp có triệu chứng."};
+const arniVerdict = item => CaseQuiz.rejectReason(item, {pmid: arniPmid, excerpts: [item.quote]});
+assert.equal(arniVerdict(arniCase), "claims", "hypotension cannot borrow non-significance from hyperkalaemia");
+assert.equal(arniVerdict({...arniCase,
+  stem_en: arniCase.stem_en.replace("symptomatic hypotension", "hyperkalaemia"),
+  stem_vi: arniCase.stem_vi.replace("hạ huyết áp có triệu chứng", "tăng kali máu"),
+  explanation_en: arniCase.explanation_en.replace("symptomatic hypotension", "hyperkalaemia"),
+  explanation_vi: arniCase.explanation_vi.replace("hạ huyết áp có triệu chứng", "tăng kali máu"),
+}), "", "non-significance is explicit for hyperkalaemia");
+assert.equal(arniVerdict({...arniCase,
+  explanation_en: "The analysis reported increased symptomatic hypotension in the ARNI group.",
+  explanation_vi: "Phân tích ghi nhận tăng hạ huyết áp có triệu chứng ở nhóm ARNI.",
+}), "claims", "an endpoint-free keyed claim inherits the study outcome from the stem");
+
+const translated = {...badTranslation,
+  stem_vi: badTranslation.stem_vi.replace("liệu pháp kháng đông kết hợp", "thuốc chống đông đường uống trực tiếp kết hợp"),
+  explanation_vi: badTranslation.explanation_vi.replace("stent thrombosis", "huyết khối trong stent chắc chắn/có thể"),
+};
+assert.equal(afVerdict(translated), "");
+for (const qualifier of ["xác định hoặc có khả năng", "xác định/có thể", "có khả năng hoặc chắc chắn"]) {
+  assert.equal(afVerdict({...translated,
+    explanation_vi: translated.explanation_vi.replace("trong stent chắc chắn/có thể", "stent " + qualifier),
+  }), "", qualifier);
+}
+assert.equal(afVerdict({...translated,
+  explanation_vi: translated.explanation_vi.replace("chắc chắn/có thể", "xác định"),
+}), "endpoint", "definite alone omits probable");
+for (const verb of ["tăng", "giảm"]) {
+  assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi
+    .replace("huyết khối trong stent chắc chắn/có thể", "huyết khối stent xác định có khả năng " + verb),
+  }), "endpoint", "có khả năng " + verb + " expresses a possible change, not a probable event");
+}
+const priorStentThrombosis = {...translated,
+  stem_en: translated.stem_en.replace("with atrial fibrillation", "with atrial fibrillation and prior stent thrombosis"),
+  stem_vi: translated.stem_vi.replace("có bệnh rung nhĩ", "có bệnh rung nhĩ và tiền sử huyết khối stent"),
+};
+assert.equal(afVerdict(priorStentThrombosis), "", "vignette history is not the reported endpoint");
+assert.equal(afVerdict({...priorStentThrombosis,
+  stem_en: priorStentThrombosis.stem_en.replace("which outcome", "stent thrombosis"),
+  stem_vi: priorStentThrombosis.stem_vi.replace("nguy cơ tăng lên nào", "nguy cơ huyết khối stent tăng lên"),
+}), "endpoint", "an unqualified study endpoint is not excused by separate prior history");
+assert.equal(afVerdict({...priorStentThrombosis,
+  stem_en: priorStentThrombosis.stem_en.replace("which outcome", "definite/probable stent thrombosis"),
+  stem_vi: priorStentThrombosis.stem_vi.replace("nguy cơ tăng lên nào", "nguy cơ huyết khối stent xác định hoặc có khả năng tăng lên"),
+}), "", "the stem can contain both prior history and the qualified study endpoint");
+assert.equal(afVerdict({...translated, explanation_vi: badTranslation.explanation_vi}), "endpoint");
+assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi.replace(" chắc chắn/có thể", "")}), "endpoint");
+assert.equal(afVerdict({...translated, stem_vi: badTranslation.stem_vi}), "claims");
+assert.equal(afVerdict({...translated, stem_en: possessive.stem_en}), "projection");
+assert.equal(afVerdict({...translated, explanation_vi: translated.explanation_vi +
+  " Điều này không phải là ước tính cá nhân. Kết quả cho thấy nguy cơ của ông ấy tăng."}), "projection");
+assert.equal(afVerdict({...translated, explanation_en: translated.explanation_en +
+  " The group result does not establish his risk."}), "");
+assert.equal(afVerdict({...translated, stem_en: "His risk factors include atrial fibrillation; he undergoes PCI with a DOAC plus a P2Y12 inhibitor. Which increased risk did the study report in the treatment group?"}), "");
+assert.equal(afVerdict({...translated, stem_en: "How many patients were enrolled in the trial's DOAC group after undergoing PCI?"}), "application");
+console.log("November 29 regressions: six withdrawn cases rejected; corrected group results accepted: OK");
 const theory = {type: "theory", pmid, quote, answer: "B",
   stem_vi: "Trong STAREE, hazard ratio của biến cố tim mạch chính với atorvastatin là bao nhiêu?",
   stem_en: "In STAREE, what was the hazard ratio for a primary cardiovascular event with atorvastatin?",
