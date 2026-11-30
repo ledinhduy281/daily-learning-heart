@@ -12,6 +12,10 @@ def guideline_coverage():
     def check(pillar):
         lesson = select_guideline(pillar)
         society, year, pmid, doi, title = lesson["guideline"]
+        if "source_url" in lesson:
+            return {"pillar": pillar, "society": society, "year": year, "title": title,
+                    "source_url": lesson["source_url"], "status": "official_guideline_pdf",
+                    "recommendation_matched": bool(lesson["guideline_lines"])}
         row = {"pillar": pillar, "society": society, "year": year, "pmid": pmid, "doi": doi, "title": title}
         try:
             article = fetch_article(pmid)

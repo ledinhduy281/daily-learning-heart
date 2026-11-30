@@ -34,11 +34,15 @@ def _source_identity(source):
     return source.get('pmid') or source.get('source_url')
 
 
-def _guideline_identity(primary):
+def _guideline_source(primary):
     if primary.get('lesson_format') == 'single_source':
         source = primary.get('primary_source') or {}
-        return _source_identity(source) if source.get('kind') == 'guideline' else None
-    return primary['guideline_evolution']['current_guideline']['pmid']
+        return source if source.get('kind') == 'guideline' else {}
+    return (primary.get('guideline_evolution') or {}).get('current_guideline') or {}
+
+
+def _guideline_identity(primary):
+    return _source_identity(_guideline_source(primary))
 
 
 def validated_source_items(primary):
@@ -49,13 +53,13 @@ def validated_source_items(primary):
     guideline = (evolution.get('current_guideline') or {}).get('pmid')
     evidence = primary.get('supporting_evidence') or {}
     allowed = {guideline}
-    guideline_url = None
+    source = _guideline_source(primary)
+    url = source.get('source_url')
+    guideline_url = (url if primary.get('lesson_format') in {'single_source', 'single_guideline'}
+                     and source.get('kind') == 'guideline' and not source.get('pmid')
+                     and isinstance(url, str) and url.startswith('https://') else None)
     if primary.get('lesson_format') == 'single_source':
-        source = primary.get('primary_source') or {}
-        allowed = {source.get('pmid')}
-        url = source.get('source_url')
-        if source.get('kind') == 'guideline' and not source.get('pmid') and isinstance(url, str) and url.startswith('https://'):
-            guideline_url = url
+        allowed = {(primary.get('primary_source') or {}).get('pmid')}
     elif (guideline and evolution.get('recommendation_id') and evidence.get('guideline_pmid') == guideline
             and evidence.get('recommendation_id') == evolution['recommendation_id']):
         allowed.add(evidence.get('pmid'))
@@ -136,7 +140,7 @@ def _source_mcq(primary, slot_idx, variant_idx, lang, difficulty, source_id):
     key, item = available[variant_idx % len(available)]
     answer, quote, start = (item[k] for k in ('answer', 'quote', 'start'))
     identity = _source_identity(item)
-    citation = f"PMID {item['pmid']}" if 'pmid' in item else primary['primary_source'].get('issuer', identity)
+    citation = f"PMID {item['pmid']}" if 'pmid' in item else _guideline_source(primary).get('issuer', identity)
     reference = {'source_pmid': item['pmid']} if 'pmid' in item else {'source_url': item['source_url']}
     texts = [answer, *item['distractors']]
     offset = (variant_idx + variant_idx // 4) % 4

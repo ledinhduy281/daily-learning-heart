@@ -5,9 +5,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from clinical_mcq import build_source_review_question, validated_source_items
 import fetch_daily_ebm as app
 import focused_lessons as lessons
 import recent_lessons
+from pipeline import lesson_generation
+from pipeline.validate_lesson import validate_lesson
 
 
 def read_bundle(path):
@@ -30,12 +33,41 @@ class FocusedLessonTests(unittest.TestCase):
         for lesson in lessons.build_focused_templates(app.PILLARS).values():
             self.assertEqual(lesson["lesson_format"], "single_guideline")
             guideline = lesson["guideline_evolution"]["current_guideline"]
-            self.assertEqual([a["pmid"] for a in lesson["pubmed_anchors"][:1]], [guideline["pmid"]])
+            key = "source_url" if "source_url" in guideline else "pmid"
+            self.assertEqual([a[key] for a in lesson["pubmed_anchors"][:1]], [guideline[key]])
             self.assertNotIn("prior_guideline", lesson["guideline_evolution"])
             self.assertNotIn("live_crawled_guidelines", lesson)
             for language in ("vi", "en"):
                 self.assertEqual(lesson[f"title_{language}"], lesson[f"topic_focus_{language}"])
                 self.assertNotEqual(lesson[f"title_{language}"], lesson["pillar_name"])
+
+    def test_sbp_target_preserves_sprint_and_quizzes_the_verbatim_vadod_recommendation(self):
+        pillar = app.PILLARS[0]
+        edition = lessons.FOCUSED_EDITION_DATE
+        url = recent_lessons.VADOD_HTN_URL
+        with patch.object(lesson_generation, "fetch_article", return_value=None) as fetch:
+            lesson = lesson_generation.build_open_lesson(pillar, edition)
+        fetch.assert_called_once_with("26551272")
+        self.assertEqual(lesson["supporting_evidence"]["pmid"], "26551272")
+        self.assertEqual(lesson["supporting_evidence"]["guideline_source_url"], url)
+        self.assertNotIn("pmid", lesson["guideline_evolution"]["current_guideline"])
+        excerpt, = lesson["source_excerpts"]
+        self.assertEqual(excerpt, recent_lessons.source_excerpts(recent_lessons.SOURCES[1])[0])
+        for lang, field in (("vi", "part1_vi_markdown"), ("en", "part2_en_markdown")):
+            question = build_source_review_question(lesson, 0, 0, lang, "normal")
+            self.assertEqual(question["source_url"], url)
+            self.assertEqual(question["question_kind"], "guideline")
+            self.assertIn({"key": question["correct_key"], "text": "130"}, question["options"])
+            self.assertIn("GRADE: Strong for · p. 33", lesson[field])
+            self.assertNotRegex(lesson[field], r"ESC|120–129|Class I|Level A")
+        for recorded in (False, True):
+            validate_lesson(lesson, pillar, edition, recorded=recorded)
+        invalid = {**lesson, "quiz_items": [{**lesson["quiz_items"][0], "source_url": "https://other.example/guideline.pdf"}]}
+        self.assertEqual(validated_source_items(invalid), [])
+        with self.assertRaisesRegex(ValueError, "quiz key"):
+            validate_lesson(invalid, pillar, edition, recorded=True)
+        with self.assertRaisesRegex(ValueError, "one verbatim"):
+            validate_lesson({**lesson, "source_excerpts": []}, pillar, edition, recorded=True)
 
     def test_block_b_matches_recommendation_before_source_priority(self):
         hcm = lessons.select_guideline(8)
@@ -164,7 +196,9 @@ class FocusedLessonTests(unittest.TestCase):
             evidence = lesson["supporting_evidence"]
             guideline = lesson["guideline_evolution"]
             self.assertEqual(evidence["recommendation_id"], guideline["recommendation_id"])
-            self.assertEqual(evidence["guideline_pmid"], guideline["current_guideline"]["pmid"])
+            current = guideline["current_guideline"]
+            key = "source_url" if "source_url" in current else "pmid"
+            self.assertEqual(evidence[f"guideline_{key}"], current[key])
             self.assertEqual(evidence["pmid"], lesson["pubmed_anchors"][1]["pmid"])
             for lang in ("vi", "en"):
                 for field in ("supports", "population", "limits"):

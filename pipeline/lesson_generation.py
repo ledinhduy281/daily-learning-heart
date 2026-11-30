@@ -17,6 +17,7 @@ from pipeline.lesson_sources import fetch_article
 LOGGER = logging.getLogger(__name__)
 CURATED = "curated"
 LICENSED = "licensed_excerpt"
+OFFICIAL = "official_guideline"
 CURATED_LABELS = {
     "vi": "Biên soạn từ nguồn trích dẫn — chưa được bác sĩ duyệt",
     "en": "Curated from the cited source — not yet physician-reviewed",
@@ -140,20 +141,22 @@ def build_open_lesson(pillar, date_str):
         return build_recent_lesson(pillar, date_str)
     lesson = build_focused_lesson(pillar, date_str)
     evolution = lesson["guideline_evolution"]
-    guideline = _matching_article(evolution["current_guideline"])
-    recommendation = _recommendation(guideline, select_guideline(pillar["id"]))
+    reference = evolution["current_guideline"]
+    url_only = "source_url" in reference
+    guideline = None if url_only else _matching_article(reference)
+    recommendation = None if url_only else _recommendation(guideline, select_guideline(pillar["id"]))
     if recommendation:
         evolution["licensed_recommendation"] = recommendation
     evidence = lesson.get("supporting_evidence")
     excerpts = _trial_excerpts(_matching_article(evidence)) if evidence else {}
     if excerpts:
         evidence["licensed_excerpts"] = excerpts
-    quiz_sources = _licensed_quiz(lesson, evidence["pmid"], excerpts) if excerpts else None
+    quiz_sources = _licensed_quiz(lesson, evidence["pmid"], excerpts) if excerpts and not url_only else None
     if not quiz_sources and recommendation:
         quiz_sources = _licensed_quiz(lesson, recommendation["pmid"], {"recommendation": recommendation})
     lesson["lesson_provenance"] = {
         "block_a": {"summary_vi": CURATED, "summary_en": CURATED,
-                    "recommendation_excerpt": LICENSED if recommendation else None},
+                    "recommendation_excerpt": OFFICIAL if url_only else LICENSED if recommendation else None},
         "block_b": {"population_vi": CURATED, "population_en": CURATED, "supports": CURATED,
                     "limits": CURATED, "result": CURATED,
                     "excerpts": {key: LICENSED for key in excerpts}} if evidence else None,

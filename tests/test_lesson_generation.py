@@ -10,7 +10,8 @@ from pipeline import lesson_coverage, lesson_generation
 from pipeline.lesson_sources import Article, Passage
 
 
-PILLAR = PILLARS[0]
+PILLAR = PILLARS[1]
+FOCUSED_DATE = "2026-11-27"
 GUIDELINE = select_guideline(PILLAR["id"])
 TRIAL = select_supporting_evidence(GUIDELINE)
 GUIDELINE_PMID, GUIDELINE_DOI = GUIDELINE["guideline"][2:4]
@@ -48,8 +49,8 @@ class LessonGenerationTests(unittest.TestCase):
             ]),
         }.__getitem__
         reviewed = {**GUIDELINE, "recommendation_excerpt_sha256": hashlib.sha256(RECOMMENDATION.encode()).hexdigest()}
-        with patch.dict(LESSONS, {1: [reviewed]}):
-            lesson = lesson_generation.build_open_lesson(PILLAR, "2026-11-26")
+        with patch.dict(LESSONS, {PILLAR["id"]: [reviewed]}):
+            lesson = lesson_generation.build_open_lesson(PILLAR, FOCUSED_DATE)
         self.assertEqual(lesson["content_source"], "licensed_source_rotation")
         self.assertEqual(lesson["guideline_evolution"]["licensed_recommendation"]["text"], RECOMMENDATION)
         self.assertEqual(lesson["guideline_evolution"]["recommendation_vi"], GUIDELINE["recommendation"][0])
@@ -68,7 +69,7 @@ class LessonGenerationTests(unittest.TestCase):
     @patch.object(lesson_generation, "fetch_article")
     def test_trial_can_supply_excerpt_when_guideline_is_unavailable(self, fetch):
         fetch.side_effect = [None, article(TRIAL_PMID, TRIAL["doi"], [("results", RESULT)])]
-        lesson = lesson_generation.build_open_lesson(PILLAR, "2026-11-26")
+        lesson = lesson_generation.build_open_lesson(PILLAR, FOCUSED_DATE)
         self.assertIsNone(lesson["lesson_provenance"]["block_a"]["recommendation_excerpt"])
         self.assertEqual(lesson["lesson_provenance"]["quiz"]["mode"], "licensed_excerpt")
 
@@ -78,8 +79,8 @@ class LessonGenerationTests(unittest.TestCase):
             article(GUIDELINE_PMID, GUIDELINE_DOI, [("recommendation", RECOMMENDATION)]), None,
         ]
         reviewed = {**GUIDELINE, "recommendation": (GUIDELINE["recommendation"][0], RECOMMENDATION)}
-        with patch.dict(LESSONS, {1: [reviewed]}):
-            lesson = lesson_generation.build_open_lesson(PILLAR, "2026-11-26")
+        with patch.dict(LESSONS, {PILLAR["id"]: [reviewed]}):
+            lesson = lesson_generation.build_open_lesson(PILLAR, FOCUSED_DATE)
         self.assertEqual(lesson["lesson_provenance"]["quiz"]["excerpt_roles"], ["recommendation"])
         _, item = validated_source_items(lesson)[0]
         self.assertEqual((item["pmid"], item["answer"]), (GUIDELINE_PMID, "110"))
@@ -88,7 +89,7 @@ class LessonGenerationTests(unittest.TestCase):
     def test_failure_and_conflicting_doi_keep_the_same_curated_pair(self, fetch):
         fetch.side_effect = [URLError("offline"), article(TRIAL_PMID, "10.1234/wrong", [("results", RESULT)])]
         with self.assertLogs(lesson_generation.LOGGER, level="WARNING"):
-            lesson = lesson_generation.build_open_lesson(PILLAR, "2026-11-26")
+            lesson = lesson_generation.build_open_lesson(PILLAR, FOCUSED_DATE)
         self.assertEqual(lesson["content_source"], "curated_library_rotation")
         self.assertEqual(lesson["supporting_evidence"]["pmid"], TRIAL_PMID)
         self.assertEqual(lesson["lesson_provenance"]["quiz"]["mode"], "curated")
@@ -101,14 +102,16 @@ class LessonGenerationTests(unittest.TestCase):
         def lookup(pmid):
             if pmid == GUIDELINE_PMID:
                 return article(pmid, GUIDELINE_DOI, [("recommendation", RECOMMENDATION)])
-            if pmid == select_guideline(2)["guideline"][2]:
+            if pmid == select_guideline(3)["guideline"][2]:
                 raise URLError("offline")
             return None
 
         fetch.side_effect = lookup
         rows = lesson_coverage.guideline_coverage()
         self.assertEqual([row["pillar"] for row in rows], list(range(1, 11)))
-        self.assertEqual(rows[0]["status"], "licensed_full_text")
-        self.assertFalse(rows[0]["recommendation_matched"])
-        self.assertEqual(rows[1]["status"], "lookup_error")
-        self.assertEqual(rows[2]["status"], "no_supported_licensed_full_text")
+        self.assertEqual(rows[0]["status"], "official_guideline_pdf")
+        self.assertNotIn("pmid", rows[0])
+        self.assertEqual(rows[1]["status"], "licensed_full_text")
+        self.assertFalse(rows[1]["recommendation_matched"])
+        self.assertEqual(rows[2]["status"], "lookup_error")
+        self.assertEqual(rows[3]["status"], "no_supported_licensed_full_text")

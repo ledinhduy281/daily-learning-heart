@@ -13,11 +13,11 @@ from focused_lessons import build_focused_templates
 from recent_lessons import build_recent_lesson, build_recent_templates
 from pipeline import lesson_generation
 from pipeline.validate_lesson import validate_bundle
-from test_lesson_generation import GUIDELINE, GUIDELINE_PMID, PILLAR, RESULT, TRIAL, TRIAL_PMID, article
+from test_lesson_generation import FOCUSED_DATE, GUIDELINE, GUIDELINE_PMID, PILLAR, RESULT, TRIAL, TRIAL_PMID, article
 
 
 REPO = Path(__file__).resolve().parents[1]
-DATE = "2026-11-26"
+DATE = FOCUSED_DATE
 
 
 def setUpModule():
@@ -162,7 +162,7 @@ class LessonGateTests(unittest.TestCase):
             validate_bundle(bundle)
 
     def test_current_or_future_lessons_cannot_use_legacy_archive_exemption(self):
-        for legacy_date in (DATE, "2026-11-27"):
+        for legacy_date in (DATE, "2026-11-28"):
             with self.subTest(legacy_date=legacy_date):
                 bundle = self.bundle(self.curated)
                 legacy = bundle["briefings"][0]

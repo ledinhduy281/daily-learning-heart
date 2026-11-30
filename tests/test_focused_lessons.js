@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
+const {execFileSync} = require("node:child_process");
 
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -97,6 +98,24 @@ assert.equal(Dom.trialsSectionHeading.className, "summary-title-line");
 assert.ok(Dom.trialsGridDeck.innerHTML.includes("AMBITION"));
 assert.ok(Dom.trialsGridDeck.innerHTML.includes(fallback.teaching.en.interpretation[0]));
 assert.ok(Dom.trialsGridDeck.innerHTML.includes("/26308684/"));
+const sbp = JSON.parse(execFileSync("python3", ["-c",
+  "import json; from focused_lessons import build_focused_lesson; from pillar_library import PILLARS; print(json.dumps(build_focused_lesson(PILLARS[0], '2026-11-24')))"],
+  {cwd: root, encoding: "utf8"}));
+const clinical = require("../clinical_mcq.js");
+for (const isVi of [true, false]) {
+  context.renderEvolutionPipeline(sbp, isVi);
+  context.renderTrialsMatrix(sbp, isVi);
+  const url = sbp.guideline_evolution.current_guideline.source_url;
+  assert.ok(Dom.guidelineComparisonBanner.innerHTML.includes(url));
+  assert.ok(Dom.guidelineComparisonBanner.innerHTML.includes("v5.0, 2026"));
+  assert.match(Dom.evolutionPipelineRow.innerHTML, /GRADE: Strong for · p\. 33/);
+  assert.doesNotMatch(Dom.evolutionPipelineRow.innerHTML + Dom.guidelineComparisonBanner.innerHTML, /PubMed|Class I|ESC/);
+  assert.match(Dom.trialsGridDeck.innerHTML, /\/26551272\//);
+  const question = clinical.reviewQuestion(sbp, 0, 0, isVi ? "vi" : "en");
+  assert.equal(question.source_url, url);
+  assert.match(question.question, /VA\/DoD/);
+  assert.equal(question.options.find(option => option.key === question.correct_key).text, "130");
+}
 context.renderTrialsMatrix({...fallback, supporting_evidence: {
   ...fallback.supporting_evidence, pmid: "", doi: "10.1000/example"
 }}, false);

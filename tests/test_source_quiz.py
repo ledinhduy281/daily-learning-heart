@@ -18,7 +18,8 @@ class SourceQuizTests(unittest.TestCase):
         published = [b for b in app.load_existing_briefings() if b.get("quiz_mode") == "source_excerpt"]
         for lesson in [*self.templates.values(), *published]:
             items = validated_source_items(lesson)
-            self.assertGreaterEqual(len(items), 2)
+            guidelines = lesson.get("guideline_evolution", {}).get("current_guideline", {})
+            self.assertGreaterEqual(len(items), 1 if guidelines.get("source_url") else 2)
             self.assertEqual(len(items), len(lesson["quiz_items"]))
             for lang in ("vi", "en"):
                 for variant, (_, item) in enumerate(items):
@@ -83,7 +84,8 @@ class SourceQuizTests(unittest.TestCase):
             self.assertEqual(quotes, {item["quote"] for item in lesson["quiz_items"]})
             self.assertEqual(state["phase"], "complete")
             self.assertEqual(state["correct_count"], len(quotes))
-            self.assertEqual(state["subskills"][1]["checks"], len(quotes))
+            subskill = 0 if lesson["guideline_evolution"]["current_guideline"].get("source_url") else 1
+            self.assertEqual(state["subskills"][subskill]["checks"], len(quotes))
             self.assertEqual(state["current_options"], [])
             self.assertIn("Review complete.", reply)
             _, state, _ = turn(lesson, state, "en", "answer", selected_choice="A")
