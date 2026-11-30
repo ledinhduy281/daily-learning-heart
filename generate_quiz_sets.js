@@ -52,7 +52,8 @@ function sourceExamples(excerpts) {
   return examples.length ? `Examples from today's excerpts: ${examples.join(' ')} ` : '';
 }
 
-function systemPrompt(pmid, philosophy, count, repairing, examples = '') {
+function systemPrompt(pmid, philosophy, count, repairing, examples = '', sourceUrl = '') {
+  const identity = sourceUrl ? `source_url (${JSON.stringify(sourceUrl)})` : `pmid ("${pmid}")`;
   return (repairing ? '' : `Owner's tutoring philosophy (adapt to a static quiz):\n${philosophy}\n\n`) +
     `Return {"questions":[…]} with exactly ${count} bilingual clinical application case questions (${repairing ?
       'only the requested replacements, in the given order' : 'no theory questions'}). ` +
@@ -69,7 +70,7 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '') {
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
     'Lab concentrations such as mmol/L, mg/dL, and mEq/L are not doses. Fictional patient lab values in a stem do not need a regimen citation, but study thresholds must be supported by a cited excerpt. ' +
     examples +
-    `Fields: type ("case"), pmid ("${pmid}"), excerpt (integer or array of two distinct integers), stem_vi, stem_en, ` +
+    `Fields: type ("case"), ${identity}, excerpt (integer or array of two distinct integers), stem_vi, stem_en, ` +
     'options (four objects with vi and en), answer ("A"-"D"), explanation_vi, explanation_en. ' +
     'Set "excerpt" to the 1-based integer index from the excerpt labels ("excerpt":2 for [2], or "excerpt":[1,3] for [1] and [3]). Do not include a quote field or repeat the source text. ' +
     'Use standard Vietnamese terminology. Briefly explain the clinical reasoning in both languages; omit phrases like "option B is correct", "đáp án B đúng", or "(B)". Do not claim human review.';
@@ -382,6 +383,7 @@ function logRejected(options, phase, slot, reason, item, ground, received) {
     letters: () => [item?.explanation_en, item?.explanation_vi],
     text: () => [item?.stem_vi, item?.explanation_en, item?.explanation_vi],
     pmid: () => ({expected: ground.pmid, got: item?.pmid}),
+    source_url: () => ({expected: ground.source_url, got: item?.source_url}),
     shape: () => ({type: item?.type, phase: item?.phase, skill: item?.skill, tier: item?.tier, format: item?.format}),
     duplicate: () => [item?.stem_en, item?.stem_vi],
     resolve: () => ({expected: item?.answer, got: received}),
@@ -417,7 +419,7 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
     const repairing = attempt > 0;
     const prior = [...seen.en, ...items.filter(Boolean).map(i => i.stem_en)]
       .slice(-PRIOR_STEM_LIMIT).map(s => s.slice(0, PRIOR_STEM_CHARS));
-    const system = systemPrompt(ground.pmid, options.philosophy, pending.length, repairing, options.examples);
+    const system = systemPrompt(ground.pmid, options.philosophy, pending.length, repairing, options.examples, ground.source_url);
     const user = `${header}\n` + (repairing ? `REPAIR SLOTS: ${JSON.stringify(pending.map(({slot, reason}) => ({slot: slot + 1, reason})))}\n` : '') +
       `PRIOR STEMS (do not repeat): ${JSON.stringify(prior)}`;
     const generated = await groq(options, system, user, pending.length * TOKENS_PER_QUESTION, 'case');
@@ -492,7 +494,8 @@ async function buildSets(lesson, existing, options) {
   const ground = CaseQuiz.grounding(lesson);
   const excerpts = ground.excerpts.slice(0, 8);
   const examples = sourceExamples(excerpts);
-  const header = `SOURCE (PMID ${ground.pmid}, ${ground.kind}): ${ground.title}\nEXCERPTS:\n` +
+  const citation = ground.source_url ? ground.citation : `PMID ${ground.pmid}`;
+  const header = `SOURCE (${citation}, ${ground.kind}): ${ground.title}\nEXCERPTS:\n` +
     excerpts.map((e, i) => `[${i + 1}] ${e}`).join('\n');
   const sets = existing.slice(), reasons = {};
   const seen = Object.fromEntries(['en', 'vi'].map(l => [l, new Set(sets.flatMap(s => s.items.map(i => stemKey(i['stem_' + l]))))]));

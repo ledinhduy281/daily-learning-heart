@@ -465,6 +465,28 @@ const baselines = {...matchedRenalCase,
 assert.equal(CaseQuiz.rejectReason(baselines, renalGround), "", "uncited patient measurements are not study results, even in a risk question");
 assert.equal(CaseQuiz.rejectReason({...baselines, stem_vi: baselines.stem_vi.normalize("NFD")}, renalGround), "",
   "Vietnamese baseline measurements match in both composed and decomposed Unicode");
+for (const reading of ["DBP 92 mmHg", "diastolic blood pressure of 92 mmHg"]) {
+  const diastolic = {...baselines,
+    stem_en: `A 63-year-old patient has ${reading}. What effect on the risk of a decline of at least 30% was reported?`,
+    stem_vi: "Bệnh nhân 63 tuổi có huyết áp tâm trương 92 mmHg. Nghiên cứu báo cáo tác động nào đến nguy cơ suy giảm ít nhất 30%?"};
+  assert.equal(CaseQuiz.rejectReason(diastolic, renalGround), "", "fictional DBP readings need no citation in either language");
+}
+for (const [lang, result] of [
+  ["en", "The study reported that a patient had DBP 92 mmHg."],
+  ["vi", "Nghiên cứu ghi nhận bệnh nhân có huyết áp tâm trương 92 mmHg."],
+]) {
+  const study = {...baselines, ["stem_" + lang]: result + " " + baselines["stem_" + lang]};
+  assert.equal(CaseQuiz.rejectReason(study, renalGround), "stem-numbers", "reported DBP still requires grounding");
+}
+for (const [lang, claim] of [
+  ["en", "DBP 92 mmHg is the treatment threshold."],
+  ["vi", "Ngưỡng điều trị là huyết áp tâm trương 92 mmHg."],
+  ["en", "DBP 92 mmHg is the treatment goal."],
+  ["vi", "Mục tiêu điều trị là huyết áp tâm trương 92 mmHg."],
+]) {
+  const target = {...baselines, ["stem_" + lang]: claim + " " + baselines["stem_" + lang]};
+  assert.equal(CaseQuiz.rejectReason(target, renalGround), "stem-numbers", "a DBP threshold or target must be grounded");
+}
 const baselineOption = {
   en: "For this 63-year-old patient with EF 55%, BP 138/84 mmHg and eGFR 58, the reported risk increase was 42%.",
   vi: "Với bệnh nhân 63 tuổi có phân suất tống máu 55%, huyết áp 138/84 mmHg và eGFR 58, nguy cơ được báo cáo tăng 42%.",

@@ -181,5 +181,6 @@ assert.doesNotMatch(question.explanation, /PMID/);
 assert.equal(ClinicalQuiz.sourceCourse({...guideline, quiz_items: []}), null);
 assert.equal(ClinicalQuiz.sourceCourse({...guideline,
   quiz_items: [{...guideline.quiz_items[0], source_url: "https://evil.example/"}]}), null);
-assert.equal(todayLesson({briefings: [guideline]}, guideline.date), null);
+assert.equal(todayLesson({briefings: [guideline]}, guideline.date), guideline);
+assert.equal(todayLesson({briefings: [{...guideline, quiz_source_texts: {}}]}, guideline.date), null);
 console.log("recent lesson rendering ok");
