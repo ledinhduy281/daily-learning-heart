@@ -99,11 +99,80 @@ class EvidenceWorkflowTests(unittest.TestCase):
         trigger = self.workflow("daily_refresh")["on"]
         self.assertEqual([entry["cron"] for entry in trigger["schedule"]], [
             "7 17 * * *", "43 18 * * *", "11 20 * * *", "37 21 * * *",
-            "53 22 * * *", "17 23 * * *", "43 23 * * *",
+            "53 22 * * *", "17 23 * * *", "43 23 * * *", "47 23 * * *",
             "29 0 * * *", "3 2 * * *", "29 4 * * *", "3 7 * * *",
         ])
         self.assertNotIn("push", trigger)
         self.assertEqual(trigger["workflow_dispatch"]["inputs"]["regenerate_quiz_sets"]["default"], "false")
+
+    def test_daily_quiz_requires_an_unclaimed_vietnam_morning_slot(self):
+        steps = self.workflow("daily_refresh")["jobs"]["refresh-daily-pillar"]["steps"]
+        gate = next(step for step in steps if step.get("id") == "quiz_window")
+        claim = next(step for step in steps if step.get("id") == "quiz_attempt")
+        generation = next(step for step in steps if "node generate_quiz_sets.js" in step.get("run", ""))
+        self.assertLess(steps.index(gate), steps.index(claim))
+        self.assertLess(steps.index(claim), steps.index(generation))
+        self.assertEqual(generation["if"], "steps.quiz_attempt.outcome == 'success'")
+        self.assertEqual(generation["env"]["GROQ_FALLBACK_MODELS"], "none")
+        self.assertEqual(generation["env"]["QUIZ_GENERATION_TOKEN_BUDGET"], "80000")
+        fake_tools = (
+            'date() { printf "%s\\n" "$MOCK_DATE"; }\n'
+            'gh() { case "$2" in\n'
+            '*/actions/artifacts\\?*) printf "%s\\n" "$2" > artifact-query; '
+            'if [[ "$MOCK_ORIGIN" == lookup-error ]]; then return 42; fi; '
+            'printf "%s" "$MOCK_ARTIFACTS" ;;\n'
+            '*/actions/runs/123) if [[ "$MOCK_ORIGIN" == run-error ]]; then return 42; fi; '
+            'printf "%s" "$MOCK_RUN" ;;\n'
+            '*) return 43 ;;\n'
+            'esac | jq -r "${@: -1}"; }\n'
+        )
+        for event, cron, clock, origin, ref, eligible in (
+            ("schedule", "17 23 * * *", "0604", "missing", "main", False),
+            ("schedule", "29 0 * * *", "0730", "missing", "main", False),
+            ("schedule", "47 23 * * *", "0659", "missing", "main", True),
+            ("schedule", "47 23 * * *", "0740", "schedule", "main", False),
+            ("workflow_dispatch", "", "0646", "missing", "main", False),
+            ("workflow_dispatch", "", "0647", "missing", "main", True),
+            ("workflow_dispatch", "", "0702", "workflow_dispatch", "main", False),
+            ("workflow_dispatch", "", "0702", "schedule@main", "main", False),
+            ("workflow_dispatch", "", "0702", "workflow_dispatch@refs/heads/main", "main", False),
+            ("workflow_dispatch", "", "0759", "missing", "main", True),
+            ("workflow_dispatch", "", "0800", "missing", "main", False),
+            ("workflow_dispatch", "", "0702", "missing", "feature", False),
+            ("workflow_dispatch", "", "0702", "lookup-error", "main", False),
+            ("workflow_dispatch", "", "0702", "run-error", "main", False),
+            ("workflow_dispatch", "", "0702", "other-workflow", "main", True),
+            ("workflow_dispatch", "", "0702", "other-workflow@main", "main", True),
+            ("workflow_dispatch", "", "0702", "pull_request_target", "main", True),
+            ("workflow_dispatch", "", "0702", "fork", "main", True),
+            ("workflow_dispatch", "", "0702", "other-branch", "main", True),
+        ):
+            with self.subTest(event=event, clock=clock, origin=origin, ref=ref):
+                producer, separator, path_ref = origin.partition("@")
+                run = {
+                    "id": 123,
+                    "path": (".github/workflows/evidence_pipeline.yml" if producer == "other-workflow"
+                             else ".github/workflows/daily_refresh.yml") + separator + path_ref,
+                    "head_branch": "feature" if origin == "other-branch" else "main",
+                    "event": producer if producer in {"schedule", "workflow_dispatch", "pull_request_target"}
+                    else "schedule",
+                    "repository": {"id": 1},
+                    "head_repository": {"id": 2 if origin == "fork" else 1},
+                }
+                artifacts = {"artifacts": [] if origin == "missing" else [{
+                    "expired": False, "workflow_run": {"id": 123, "head_branch": run["head_branch"],
+                                                       "repository_id": 1, "head_repository_id": 2 if origin == "fork" else 1},
+                }]}
+                result = self.bash(fake_tools + gate["run"], REF=f"refs/heads/{ref}", EVENT=event, CRON=cron,
+                                   MOCK_DATE=f"2026-12-01 {clock}", MOCK_ORIGIN=origin,
+                                   MOCK_ARTIFACTS=json.dumps(artifacts), MOCK_RUN=json.dumps(run),
+                                   RUNNER_TEMP=str(self.root), GITHUB_REPOSITORY="test/repo")
+                self.assertEqual(result.returncode, 42 if origin.endswith("-error") else 0, result.stderr)
+                expected = "quiz-generation-2026-12-01"
+                self.assertEqual(self.output.read_text(), f"marker={expected}\n" if eligible else "")
+                if eligible:
+                    self.assertEqual((self.root / expected).read_text(), "2026-12-01\n")
+                    self.assertTrue((self.root / "artifact-query").read_text().strip().endswith(f"?name={expected}"))
 
     def test_current_vietnam_lesson_skips_source_fetch_in_early_and_late_slots(self):
         vn = timezone(timedelta(hours=7))
