@@ -85,8 +85,6 @@ const CaseQuiz = (() => {
     nonfatal: ['nonfatal', 'khong gay tu vong'],
     reduced_ejection_fraction: ['reduced ejection fraction|hfref', 'phan suat tong mau giam', 'HFrEF|HFREF'],
     preserved_ejection_fraction: ['preserved ejection fraction|hfpef', 'phan suat tong mau bao ton', 'HFpEF|HFPEF'],
-    statistically_significant: ['(?<!not )(?<!no )statistically significant', '(?<!khong )co y nghia thong ke'],
-    no_statistical_significance: ['not statistically significant|no statistically significant', 'khong co y nghia thong ke'],
     absolute_risk_reduction: ['absolute risk reduction|absolute reduction in risk', 'giam nguy co tuyet doi|giam tuyet doi nguy co'],
     relative_risk_reduction: ['relative risk reduction|relative reduction in risk', 'giam nguy co tuong doi|giam tuong doi nguy co'],
     only: ['only in (?:patients|participants|adults|women|men|children)|exclusively in', 'chi o (?:benh nhan|nguoi|phu nu|nam gioi|tre em)'],
@@ -130,6 +128,111 @@ const CaseQuiz = (() => {
       }
     }
     return [...found];
+  }
+
+  const DOAC = {
+    en: wholeWords('doacs?|direct oral anticoagulants?'),
+    vi: wholeWords('doacs?|(?:thuoc )?(?:chong|khang) dong (?:duong )?uong truc tiep|(?:thuoc )?(?:chong|khang) dong truc tiep (?:duong )?uong'),
+  };
+  const STENT_THROMBOSIS = {
+    en: wholeWords('stent thrombosis'),
+    vi: wholeWords('huyet khoi (?:trong |o |tai )?stent'),
+  };
+  const DEFINITE_STENT_VI = '(?:chac chan|xac dinh)';
+  const PROBABLE_STENT_VI = '(?:co the|co kha nang)';
+  const QUALIFIED_STENT_THROMBOSIS = {
+    en: wholeWords('(?:definite (?:or |and )?probable|probable (?:or |and )?definite) stent thrombosis'),
+    vi: wholeWords('huyet khoi (?:trong |o |tai )?stent (?:muc do |loai )?(?:' + DEFINITE_STENT_VI +
+      ' (?:hoac|hay|va) ' + PROBABLE_STENT_VI + '|' + PROBABLE_STENT_VI + ' (?:hoac|hay|va) ' + DEFINITE_STENT_VI + ')'),
+  };
+  const SIGNIFICANCE = {
+    en: [
+      wholeWords('(?<!not )(?<!no )(?<!non )(?<!clinically )(?<!functionally )(?<!hemodynamically )(?<!haemodynamically )(?<!statistically )(?:statistically )?significant(?:ly)?(?!(?: stenosis| lesions?)\\b)|(?:reached|achieved|demonstrated) statistical significance'),
+      wholeWords('(?:not |no |non ?)(?:statistically )?significant(?:ly)?|(?:did not reach|failed to reach|without) statistical significance'),
+    ],
+    vi: [
+      wholeWords('(?<!khong )(?<!khong khac biet )(?<!khong co khac biet )co y nghia thong ke|(?<!khong )(?<!khong giam )(?<!khong tang )dang ke'),
+      wholeWords('khong (?:(?:(?:co|ghi nhan|tim thay) )?khac biet co y nghia thong ke|co y nghia thong ke|(?:(?:tang|giam) )?dang ke)'),
+    ],
+  };
+  const SIGNIFICANCE_ENDPOINTS = [
+    ...CLAIMS.filter(([kind]) => /^(?:\w+_mortality|mortality|myocardial_infarction|\w+_stroke|stroke|\w*hospitalization|\w+_cardiovascular_events|cardiovascular_events|primary_cardiovascular_outcome|major_bleeding|bleeding|egfr|kidney_failure|ckd_progression|kidney_decline)$/.test(kind)),
+    ['intracranial_hemorrhage', {en: wholeWords('intracranial (?:h[ae]emorrhage|hemorrhage|bleeding)'), vi: wholeWords('(?:xuat huyet|chay mau) noi so')}],
+    ['hyperkalemia', {en: wholeWords('hyperkala?emia|(?:high|elevated) potassium'), vi: wholeWords('(?:tang|cao) kali(?: mau)?')}],
+    ['hypotension', {en: wholeWords('hypotension|low blood pressure'), vi: wholeWords('ha huyet ap|huyet ap thap')}],
+    ['worsening_renal_function', {en: wholeWords('worsening (?:renal|kidney) function'), vi: wholeWords('chuc nang than xau di')}],
+    ['stent_thrombosis', STENT_THROMBOSIS],
+  ];
+  const SIGNIFICANCE_CLAUSE = /[!?;\r\n]|\.(?!\d)|\b(?:while|whereas|but|however)\b|(?<!\p{L})(?:trong khi|tuy nhiên|nhưng)(?!\p{L})/iu;
+  function significanceEndpoints(words, lang) {
+    const found = new Set(SIGNIFICANCE_ENDPOINTS.filter(([, pattern]) => matchesClaim(pattern, words, lang)).map(([kind]) => kind));
+    for (const [generic, specific] of [
+      ['bleeding', ['intracranial_hemorrhage', 'major_bleeding']],
+      ['mortality', ['cardiac_mortality', 'cardiovascular_mortality', 'all_cause_mortality']],
+      ['stroke', ['ischemic_stroke', 'hemorrhagic_stroke']],
+      ['hospitalization', ['heart_failure_hospitalization']],
+      ['cardiovascular_events', ['major_cardiovascular_events', 'primary_cardiovascular_outcome']],
+    ]) if (specific.some(endpoint => found.has(endpoint))) found.delete(generic);
+    return found;
+  }
+
+  function significancePolarity(words, lang) {
+    const [positive, negative] = SIGNIFICANCE[lang];
+    return [positive.test(words.replace(new RegExp(negative.source, 'g'), ' ')), negative.test(words)];
+  }
+
+  function unsupportedSignificance(item, key, evidence) {
+    const cited = citedExcerpts(item).flatMap(quote => quote.split(SIGNIFICANCE_CLAUSE))
+      .map(claimText).map(words => ({endpoints: significanceEndpoints(words, 'en'), polarity: significancePolarity(words.en, 'en')}));
+    return CLAIM_LANGUAGES.some(lang => {
+      const context = [key[lang], item['stem_' + lang], item['explanation_' + lang]]
+        .map(value => significanceEndpoints(claimText(value), lang)).find(endpoints => endpoints.size);
+      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).map(claimText).some(words => {
+        const polarities = significancePolarity(words[lang], lang);
+        if (!polarities.some(Boolean)) return false;
+        const named = significanceEndpoints(words, lang);
+        const endpoints = named.size ? named : context?.size === 1 ? context : null;
+        return polarities.some((claimed, index) => claimed &&
+          (!endpoints || !cited.some(q => sameSet(q.endpoints, endpoints) && q.polarity[index])));
+      }));
+    });
+  }
+
+  const STENT_HISTORY_SUBJECT = {
+    en: /^(?:(?:in|for) )?(?:(?:a|an|the|this) (?:\d+ year old )?(?:patient|man|woman|adult)|he|she)\b/,
+    vi: /^(?:(?:o|voi) )?(?:(?:mot )?benh nhan|(?:ong|ba|anh|co) (?:ay|\d+ tuoi))\b/,
+  };
+  const STENT_HISTORY = {
+    en: wholeWords('(?:history of|prior|previous|past|previously (?:had|experienced|developed)) (?:(?:definite|probable)(?: (?:or |and )?(?:probable|definite))? )?stent thrombosis', 'g'),
+    vi: wholeWords('(?:tien su(?: mac| bi)?|(?:da )?tung (?:mac|bi)|truoc day (?:da )?(?:mac|bi)) huyet khoi (?:trong |o |tai )?stent', 'g'),
+  };
+  function stentOutcomeWords(value, lang, mayContainHistory) {
+    const fragments = mayContainHistory ? value.normalize('NFC').split(PCI_STEM_BOUNDARY[lang]) : [value];
+    return fragments.map(fragment => {
+      const words = claimText(lang === 'vi' ? fragment.replace(/\//g, ' hoặc ') : fragment)[lang];
+      return mayContainHistory && STENT_HISTORY_SUBJECT[lang].test(words) ? words.replace(STENT_HISTORY[lang], ' ') : words;
+    }).join(' ');
+  }
+
+  function caseLanguageReason(item) {
+    const key = item.options[KEYS.indexOf(item.answer)];
+    const excerpts = citedExcerpts(item).map(claimText);
+    const qualifiedExcerpt = excerpts.some(q => QUALIFIED_STENT_THROMBOSIS.en.test(q.en));
+    const evidence = [{en: item.stem_en, vi: item.stem_vi}, {en: item.explanation_en, vi: item.explanation_vi}, key];
+    for (const [index, field] of [...evidence, ...item.options.filter(o => o !== key)].entries()) {
+      const en = claimText(field.en).en, vi = claimText(field.vi).vi;
+      if (DOAC.en.test(en) !== DOAC.vi.test(vi)) return 'claims';
+      if (STENT_THROMBOSIS.en.test(vi) || STENT_THROMBOSIS.en.test(en) !== STENT_THROMBOSIS.vi.test(vi)) return 'endpoint';
+      if (!STENT_THROMBOSIS.en.test(en)) continue;
+      const outcomeEn = stentOutcomeWords(field.en, 'en', index < 2);
+      const outcomeVi = stentOutcomeWords(field.vi, 'vi', index < 2);
+      const stentEn = STENT_THROMBOSIS.en.test(outcomeEn), stentVi = STENT_THROMBOSIS.vi.test(outcomeVi);
+      const qualifiedEn = QUALIFIED_STENT_THROMBOSIS.en.test(outcomeEn), qualifiedVi = QUALIFIED_STENT_THROMBOSIS.vi.test(outcomeVi);
+      if (stentEn !== stentVi || qualifiedEn !== qualifiedVi) return 'endpoint';
+      if (index >= evidence.length) continue;
+      if (stentEn && qualifiedEn !== qualifiedExcerpt) return 'endpoint';
+    }
+    return unsupportedSignificance(item, key, evidence) ? 'claims' : '';
   }
 
   function grounding(lesson) {
@@ -424,8 +527,8 @@ const CaseQuiz = (() => {
     vi: /\b(?:gia dinh|nhom \d+(?: \d+)* (?:nguoi|benh nhan))\b/,
   };
   const PERSONAL_RISK = {
-    en: /\b(?:(?:her|his|your|this patient s) (?:risk|incidence|event rate) (?:is|will be)|(?:risk|incidence|event rate) (?:in|for) this patient (?:is|will be))\b/,
-    vi: /\b(?:nguy co|ty le|ti le) (?:cua|o) benh nhan nay (?:la|se la)\b/,
+    en: /\b(?:(?:her|his|your|this patient s) (?:risk|incidence|event rate)(?: of \w+(?: \w+){0,4})? (?:is|will be|was) \d|(?:risk|incidence|event rate) (?:in|for) this patient (?:is|will be))\b/,
+    vi: /\b(?:nguy co|ty le|ti le)(?: \w+){0,8} (?:cua|o) (?:benh nhan nay|anh ay|ong ay|ba ay|co ay) (?:la|se la)\b/,
   };
   const HYPOTHETICAL_COUNT = {
     en: /\b(?:hypothetical|suppose|imagine|if)\b.*\bhow many\b/,
@@ -439,6 +542,14 @@ const CaseQuiz = (() => {
     en: /\b(?:for|in|to|among) (?:(?:a )?patients? like (?:him|her|this|that|these|them)|this patient)\b/,
     vi: /\b(?:doi voi|o|cho|ap dung cho) (?:(?:mot )?benh nhan nhu (?:anh ay|ong ay|ba ay|co ay|nguoi nay|the nay|vay)|benh nhan nay)\b/,
   };
+  const POSSESSIVE_RISK = {
+    en: /\b(?:his|her|your|this patient s) (?:risk(?! factors?\b)|incidence|event rate)\b/,
+    vi: /\b(?:nguy co|ty le|ti le)(?: \w+){0,8} cua (?:anh ay|ong ay|ba ay|co ay|benh nhan nay)\b/,
+  };
+  const PERSONAL_RISK_QUESTION = {
+    en: /\b(?:risk|incidence|event rate)(?: \w+){0,3} (?:does|did|would|will) (?:he|she|this patient) (?:have|face)\b/,
+    vi: /\b(?:benh nhan nay|anh ay|ong ay|ba ay|co ay) co nguy co gi\b/,
+  };
   const APPLICATION_CONTRAST = {
     en: /\b(?:but|however|nevertheless|yet|although|even though|though)\b/,
     vi: /\b(?:the nhung|nhung|tuy nhien|du vay|mac du|tuy rang)\b/,
@@ -449,7 +560,7 @@ const CaseQuiz = (() => {
   };
   const APPLICATION_RESULT = {
     en: /\b(?:reported|found|result|estimate|pooled|apply|applies|applied|lower|higher|fewer|reduc\w*|increas\w*|what|how|whether)\b/,
-    vi: /\b(?:bao cao|ghi nhan|ket qua|uoc tinh|phan tich gop|ap dung|thap hon|cao hon|giam|tang|bao nhieu|the nao|lieu)\b/,
+    vi: /\b(?:bao cao|ghi nhan|ket qua|uoc tinh|phan tich gop|ap dung|thap hon|cao hon|giam|tang|bao nhieu|the nao|lieu|gi)\b/,
   };
   const PROJECTION_SENTENCE_BREAK = /[!?;\r\n\u2028\u2029]|\.(?!\d)/;
   function projectionClauses(value, lang) {
@@ -479,8 +590,11 @@ const CaseQuiz = (() => {
       const resultContext = clause => ENDPOINT_CONTEXT[lang].test(clause) || EFFECT_CONTEXT[lang].test(clause) ||
         /\b(?:hazard ratio|hr|rr|or|ti so nguy co|ty so nguy co)\b/.test(clause);
       const applies = (value, keyed = false) => applicationClauses(value, lang)
-        .some(clause => !limit(clause) && VIGNETTE_APPLICATION[lang].test(clause) &&
-          (keyed || resultContext(clause) || APPLICATION_RESULT[lang].test(clause)));
+        .some(clause => !limit(clause) && (
+          VIGNETTE_APPLICATION[lang].test(clause) && (keyed || resultContext(clause) || APPLICATION_RESULT[lang].test(clause)) ||
+          PERSONAL_RISK_QUESTION[lang].test(clause) ||
+          POSSESSIVE_RISK[lang].test(clause) && (keyed || APPLICATION_RESULT[lang].test(clause) ||
+            isProjection(clause, lang) || PERSONAL_RISK[lang].test(clause))));
       if (applies(item['stem_' + lang]) || applies(correct[lang], true) || applies(item['explanation_' + lang])) return true;
       const result = resultContext(stem + ' ' + key);
       return result && (PERSONAL_RISK[lang].test(key) ||
@@ -490,6 +604,11 @@ const CaseQuiz = (() => {
         isProjection(key, lang) && (COHORT[lang].test(key) || PERSONAL[lang].test(key) || PATIENT[lang].test(stemClauses.join(' '))));
     });
   }
+
+  const ENROLLMENT_RECALL = {
+    en: /\b(?:how many (?:patients|participants|subjects|people) (?:\w+ ){0,6}(?:enroll(?:ed)?|recruit(?:ed)?|includ(?:e|ed)|assign(?:ed)?|randomi[sz](?:e|ed)|(?:were|are) in)|(?:which|what) (?:\w+ ){0,8}(?:enrolled|recruited) (?:\w+ ){0,4}(?:most|fewest|largest|greatest|highest|lowest|smallest) (?:\w+ ){0,3}(?:patients|participants|subjects)|(?:what|which) (?:\w+ ){0,8}(?:sample size|enroll?ment|size of (?:the |each )?(?:\w+ ){0,3}(?:group|arm)|number of enrolled (?:patients|participants)))\b/,
+    vi: /\b(?:bao nhieu (?:benh nhan|nguoi tham gia) (?:\w+ ){0,5}(?:tuyen|dua vao|phan bo|phan ngau nhien)|(?:nao|gi) (?:\w+ ){0,9}(?:so luong|so) (?:benh nhan|nguoi tham gia|tham gia) (?:lon|cao|thap|nho|nhieu|it) nhat|(?:co mau|so luong (?:benh nhan|nguoi tham gia)) (?:la )?bao nhieu)\b/,
+  };
 
   const UPPER_BOUND = /(?:\b(?:below|less than|under|dưới|nhỏ hơn|thấp hơn)\s+|<\s*)(\d+(?:[.,]\d+)?|one\b|một\b)/iu;
   const RATIO_BEFORE_BOUND = /(?:\b(?:hazard ratio|risk ratio|relative risk|odds ratio|HR|RR|OR)|(?:tỉ|tỷ) số nguy cơ)(?:\s+nào)?\s*\(?\s*$/iu;
@@ -615,6 +734,10 @@ const CaseQuiz = (() => {
     if (unsupportedClaims(item).length) return 'claims';
     if (unsupportedCaseEffects(item).length) return 'effects';
     if (projectsGroupResult(item)) return 'projection';
+    if (CLAIM_LANGUAGES.some(lang => projectionClauses(item['stem_' + lang], lang)
+      .some(clause => ENROLLMENT_RECALL[lang].test(clause)))) return 'application';
+    const languageReason = caseLanguageReason(item);
+    if (languageReason) return languageReason;
     if (!reportedDistractors(item).next().done) return 'ambiguous';
     if (unsupportedStemNumbers(item).length) return 'stem-numbers';
     return hasSecondaryAnswer(item) ? 'citation-order' : '';
