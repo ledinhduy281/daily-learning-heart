@@ -134,23 +134,28 @@ class EvidenceWorkflowTests(unittest.TestCase):
             ("workflow_dispatch", "", "0646", "missing", "main", False),
             ("workflow_dispatch", "", "0647", "missing", "main", True),
             ("workflow_dispatch", "", "0702", "workflow_dispatch", "main", False),
+            ("workflow_dispatch", "", "0702", "schedule@main", "main", False),
+            ("workflow_dispatch", "", "0702", "workflow_dispatch@refs/heads/main", "main", False),
             ("workflow_dispatch", "", "0759", "missing", "main", True),
             ("workflow_dispatch", "", "0800", "missing", "main", False),
             ("workflow_dispatch", "", "0702", "missing", "feature", False),
             ("workflow_dispatch", "", "0702", "lookup-error", "main", False),
             ("workflow_dispatch", "", "0702", "run-error", "main", False),
             ("workflow_dispatch", "", "0702", "other-workflow", "main", True),
+            ("workflow_dispatch", "", "0702", "other-workflow@main", "main", True),
             ("workflow_dispatch", "", "0702", "pull_request_target", "main", True),
             ("workflow_dispatch", "", "0702", "fork", "main", True),
             ("workflow_dispatch", "", "0702", "other-branch", "main", True),
         ):
             with self.subTest(event=event, clock=clock, origin=origin, ref=ref):
+                producer, separator, path_ref = origin.partition("@")
                 run = {
                     "id": 123,
-                    "path": ".github/workflows/evidence_pipeline.yml" if origin == "other-workflow"
-                    else ".github/workflows/daily_refresh.yml",
+                    "path": (".github/workflows/evidence_pipeline.yml" if producer == "other-workflow"
+                             else ".github/workflows/daily_refresh.yml") + separator + path_ref,
                     "head_branch": "feature" if origin == "other-branch" else "main",
-                    "event": origin if origin in {"schedule", "workflow_dispatch", "pull_request_target"} else "schedule",
+                    "event": producer if producer in {"schedule", "workflow_dispatch", "pull_request_target"}
+                    else "schedule",
                     "repository": {"id": 1},
                     "head_repository": {"id": 2 if origin == "fork" else 1},
                 }

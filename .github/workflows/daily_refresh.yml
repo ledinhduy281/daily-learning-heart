@@ -90,7 +90,8 @@ jobs:
           while IFS= read -r run_id; do
             [[ -n "$run_id" ]] || continue
             trusted=$(gh api "$actions_api/runs/$run_id" \
-              --jq '.path == ".github/workflows/daily_refresh.yml" and .head_branch == "main" and
+              --jq '((.path // "") | split("@")[0]) == ".github/workflows/daily_refresh.yml" and
+                    .head_branch == "main" and
                     .repository.id != null and .head_repository.id == .repository.id and
                     (.event == "schedule" or .event == "workflow_dispatch")')
             if [[ "$trusted" == true ]]; then
