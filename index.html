@@ -5327,7 +5327,8 @@
     }
 
     function briefingHasCitation(b) {
-      return Array.isArray(b && b.pubmed_anchors) && b.pubmed_anchors.some((a) => a && (a.pmid || a.doi));
+      return Array.isArray(b && b.pubmed_anchors) && b.pubmed_anchors.some((a) =>
+        a && (a.pmid || a.doi || (a.source_url && isOfficialGuidelineUrl(a.source_url))));
     }
 
     function rotationNoticeFor(b) {
@@ -6605,7 +6606,7 @@
         : focused
         ? (isVi ? "Block A — Một khuyến cáo trọng tâm" : "Block A — One focused guideline recommendation")
         : t("guidelinePipelineTitle");
-      document.getElementById("trialsSectionTitle").textContent = singleSource
+      document.getElementById("trialsSectionTitle").textContent = singleSource && !b.secondary_source
         ? (isVi ? "Block B — Đọc kỹ cùng nguồn" : "Block B — Close reading of the same source")
         : focused
         ? (isVi ? "Block B — Bằng chứng bổ trợ" : "Block B — Supporting evidence")
@@ -6708,12 +6709,13 @@
       if (b.lesson_format === "single_source") {
         const source = b.primary_source || {};
         Dom.evolutionPipelineRow.className = "focused-recommendation";
-        Dom.guidelinePipelineSociety.textContent = source.label || source.journal || "";
+        Dom.guidelinePipelineSociety.textContent = source.issuer || source.label || source.journal || "";
         Dom.guidelineComparisonBanner.style.display = "block";
         Dom.guidelineComparisonBanner.innerHTML = renderPrimarySourceRefBox(b, isVi);
         Dom.evolutionPipelineRow.innerHTML = `<div class="focused-lesson-notes">
           <p><small>${curatedSourceLabel(isVi)}</small></p>
-          ${renderTeachingSections(b, isVi, "source_summary")}</div>`;
+          ${renderTeachingSections(b, isVi, "source_summary")}
+          ${source.source_url ? (b.source_excerpts || []).map(excerpt => renderSourceExcerpt(excerpt, isVi)).join("") : ""}</div>`;
         return;
       }
       const ge = b.guideline_evolution;
@@ -6838,10 +6840,25 @@
       expert_consensus: ["Đồng thuận chuyên gia", "Expert consensus"],
     };
 
-    function renderPrimarySourceRefBox(b, isVi) {
-      const source = b.primary_source || {};
+    function isOfficialGuidelineUrl(url) {
+      return typeof url === "string" && url === url.trim()
+        && /^https:\/\/www\.healthquality\.va\.gov\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_.-]+\.pdf$/.test(url);
+    }
+
+    function renderPrimarySourceRefBox(b, isVi, secondary = false) {
+      const source = (secondary ? b.secondary_source : b.primary_source) || {};
       const kind = (SOURCE_KIND_LABELS[source.kind] || ["", ""])[isVi ? 0 : 1];
-      const role = [isVi ? "Nguồn chính" : "Primary source", kind].filter(Boolean).join(" · ");
+      const role = [secondary ? (isVi ? "Bằng chứng bổ trợ" : "Supporting evidence")
+        : (isVi ? "Nguồn chính" : "Primary source"), kind].filter(Boolean).join(" · ");
+      if (isOfficialGuidelineUrl(source.source_url)) {
+        const note = isVi ? "Văn bản của chính phủ Mỹ (public domain); VA/DoD không bảo trợ ứng dụng này."
+          : "US government work (public domain); VA/DoD does not endorse this app.";
+        return `<div class="guideline-ref-box current">
+          <div class="guideline-ref-kicker">${escapeHtml([role, source.issuer, source.version].join(" · "))}</div>
+          <div class="guideline-ref-name">${guidelinePdfLink(source.source_url, source.name)}</div>
+          <div class="guideline-ref-meta">${escapeHtml(note)}</div>
+        </div>`;
+      }
       const online = source.online_date
         ? `${isVi ? "Đăng trực tuyến" : "Published online"} ${formatFullDdMmYyyy(source.online_date)}` : "";
       return renderGuidelineRefBox({
@@ -6850,9 +6867,23 @@
       }, role, true);
     }
 
+    function guidelinePdfLink(url, label = "VA/DoD") {
+      return isOfficialGuidelineUrl(url)
+        ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>` : "";
+    }
+
     function renderSourceExcerpt(excerpt, isVi) {
-      if (!excerpt || typeof excerpt.text !== "string" || !excerpt.text.trim()
-          || !/^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/[1-9][0-9]*\/$/.test(excerpt.url)) return "";
+      if (!excerpt || typeof excerpt.text !== "string" || !excerpt.text.trim()) return "";
+      if (excerpt.kind === "guideline_verbatim") {
+        if (!isOfficialGuidelineUrl(excerpt.source_url) || excerpt.source_url !== excerpt.url) return "";
+        const label = isVi ? "Trích nguyên văn VA/DoD (tiếng Anh)" : "Verbatim from VA/DoD";
+        const recommendation = isVi ? "Khuyến cáo" : "Recommendation";
+        return `<blockquote><strong>${label}</strong><p lang="en">${escapeHtml(excerpt.text)}</p>
+          <small>${escapeHtml(recommendation + " " + excerpt.recommendation + " · GRADE: " + excerpt.strength + " · " + excerpt.locator)}
+          · ${guidelinePdfLink(excerpt.source_url)}</small>
+        </blockquote>`;
+      }
+      if (!/^https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/[1-9][0-9]*\/$/.test(excerpt.url)) return "";
       const physician = excerpt.kind === "physician_entered";
       const label = physician
         ? (isVi ? "Dòng khuyến cáo do bác sĩ nhập (nguyên văn tiếng Anh)" : "Recommendation line entered by a physician")
@@ -6932,10 +6963,13 @@
       Dom.trialsSectionHeading.className = focused ? "summary-title-line" : "section-block-heading";
       if (b.lesson_format === "single_source") {
         const awaiting = b.quiz_status === "awaiting_physician_excerpts";
-        Dom.trialsGridDeck.innerHTML = renderFocusedBlockB(renderPrimarySourceRefBox(b, isVi), `
+        Dom.trialsGridDeck.innerHTML = renderFocusedBlockB(renderPrimarySourceRefBox(b, isVi, Boolean(b.secondary_source)), `
           <p><small>${curatedSourceLabel(isVi)}</small></p>
           ${renderTeachingSections(b, isVi, "source_reading")}
-          ${(b.source_excerpts || []).map(excerpt => renderSourceExcerpt(excerpt, isVi)).join("")}
+          ${b.primary_source?.source_url ? "" : (b.source_excerpts || []).map(excerpt => renderSourceExcerpt(excerpt, isVi)).join("")}
+          ${b.quiz_status === "awaiting_guideline_excerpts" ? `<p><em>${isVi
+            ? "Chưa có quiz: chưa có trích đoạn khuyến cáo nguyên văn."
+            : "No quiz yet: no verbatim recommendation excerpts are available."}</em></p>` : ""}
           ${awaiting ? `<p><em>${isVi
             ? "Chưa có quiz: bác sĩ chưa nhập dòng khuyến cáo nguyên văn (Class, Level, trang/bảng) cho guideline này."
             : "No quiz yet: a physician has not entered verbatim recommendation lines (Class, Level, page/table) for this guideline."}</em></p>` : ""}`);
@@ -8422,7 +8456,8 @@
             link.target = "_blank";
             link.rel = "noopener noreferrer";
             link.title = String(s.title || "");
-            link.textContent = `↗ PMID ${s.pmid || ""}${s.pubdate ? ` • ${s.pubdate}` : ""}`;
+            link.textContent = s.pmid ? `↗ PMID ${s.pmid}${s.pubdate ? ` • ${s.pubdate}` : ""}`
+              : `↗ ${s.source || s.title || (App.currentLang === "vi" ? "Nguồn" : "Source")}`;
             srcRow.appendChild(link);
           });
           wrap.appendChild(srcRow);
@@ -8748,8 +8783,9 @@
         const sources = [];
         [...pubmedHits, ...(primary.pubmed_anchors || [])].forEach((src) => {
           const pm = String(src.pmid || "").trim();
-          if (pm && !seen.has(pm) && sources.length < 5) {
-            seen.add(pm);
+          const identity = pm || (src.source_url && isOfficialGuidelineUrl(src.source_url) && src.source_url);
+          if (identity && !seen.has(identity) && sources.length < 5) {
+            seen.add(identity);
             sources.push(src);
           }
         });
@@ -9094,7 +9130,7 @@
           }
 
           const [pubmedHits, fdaNote] = await Promise.all([
-            this.fetchLivePubMedAbstracts(searchQuery, primary, signal),
+            primary.primary_source?.source_url ? [] : this.fetchLivePubMedAbstracts(searchQuery, primary, signal),
             this.fetchOpenFdaDrugNote(searchQuery, signal)
           ]);
           if (signal.aborted) return;
@@ -9836,6 +9872,9 @@
       },
 
       quizSourceLabel(b, isVi) {
+        if (b.lesson_provenance?.excerpts === "guideline_verbatim") {
+          return isVi ? "Câu hỏi lấy từ trích đoạn nguyên văn VA/DoD (tiếng Anh)." : "Questions use verbatim excerpts from VA/DoD.";
+        }
         if (b.lesson_provenance?.excerpts === "pubmed_abstract") {
           return isVi ? "Câu hỏi lấy từ trích đoạn nguyên văn abstract PubMed (tiếng Anh)." : "Questions use verbatim excerpts from the PubMed abstract.";
         }
@@ -9921,7 +9960,8 @@
           </section>` : "";
         const source = q => `<p>${escapeHtml(q[`explanation_${lang}`])}</p>${CaseQuiz.citedExcerpts(q).map(quote =>
           `<blockquote>“${escapeHtml(quote)}”</blockquote>`).join("")}
-          <a href="https://pubmed.ncbi.nlm.nih.gov/${q.pmid}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${q.pmid}</a>`;
+          ${q.source_url ? guidelinePdfLink(q.source_url)
+            : `<a href="https://pubmed.ncbi.nlm.nih.gov/${q.pmid}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${q.pmid}</a>`}`;
         if (stage === "final_review") {
           panel.innerHTML = `<section class="socratic-transcript-card">
             <h2 tabindex="-1" data-course-heading>${t("Câu chưa đúng trong bài kiểm tra", "Missed assessment questions")}</h2>
@@ -9989,16 +10029,17 @@
         const assistant = message.role === "assistant";
         const source = assistant && /^[1-9][0-9]{0,8}$/.test(message.source_pmid || "") ? message.source_pmid : "";
         const sourceLink = source
-          ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${source}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${source}</a>` : "";
-        const questionParts = value => value.match(/^(Theory|Clinical case|Lý thuyết|Tình huống lâm sàng|Complete the verbatim source excerpt|Điền vào chỗ trống trong trích đoạn nguyên văn) \((PMID [0-9]+)\): ([\s\S]+)$/);
+          ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${source}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${source}</a>`
+          : assistant && message.source_url ? guidelinePdfLink(message.source_url) : "";
+        const questionParts = value => value.match(/^(Theory|Clinical case|Lý thuyết|Tình huống lâm sàng|Complete the verbatim source excerpt|Điền vào chỗ trống trong trích đoạn nguyên văn) \((PMID [0-9]+|VA\/DoD)\): ([\s\S]+)$/);
         const questionCard = (value, parts) => {
-          const [, type, pmid, stem] = parts;
+          const [, type, citation, stem] = parts;
           const step = !this.isFinished(sess) && value === sess.last_question
             ? `${isVi ? "Câu" : "Question"} ${(sess.question_index || 0) + 1}/${questionCount} · ` : "";
           return `<div class="socratic-transcript-card socratic-question-card">
             <h2>${step}${escapeHtml(type)}</h2>
             <p>${escapeHtml(stem)}</p>
-            <p class="socratic-transcript-meta">${escapeHtml(pmid)}</p>
+            <p class="socratic-transcript-meta">${escapeHtml(citation)}</p>
           </div>`;
         };
         const bubble = (value, link = "") => `<div class="socratic-msg ${message.role === "user" ? "user" : "assistant"}">
@@ -10019,7 +10060,7 @@
         const details = nextQuestion || complete ? body.slice(0, boundary) : body;
         const aiNote = Object.values(CaseQuiz.AI_NOTE).find(note => details.endsWith(note));
         const evidence = aiNote ? details.slice(0, -aiNote.length).trimEnd() : details;
-        const quote = evidence.match(/^(?:([\s\S]+?)\s+)?(“[\s\S]+”) \((PMID [0-9]+)\)\.?$/);
+        const quote = evidence.match(/^(?:([\s\S]+?)\s+)?(“[\s\S]+”) \((PMID [0-9]+|VA\/DoD)\)\.?$/);
         const explanation = quote ? quote[1] : evidence;
         const citation = sourceLink || (quote ? escapeHtml(quote[3]) : "");
         const card = `<div class="socratic-transcript-card socratic-feedback-card">
@@ -10377,7 +10418,8 @@
                   if (typeof d.correct_key === "string") sess.correct_key = d.correct_key;
                   sess.options_lang = lang;
                   sess.started = true;
-                  sess.messages.push({ role: "assistant", text: d.reply_markdown, source_pmid: d.state?.revealed_source_pmid });
+                  sess.messages.push({ role: "assistant", text: d.reply_markdown, source_pmid: d.state?.revealed_source_pmid,
+                    source_url: d.state?.revealed_source_url });
                   sess.question_id = this.newQuizId();
                   this.saveStore();
                   typing.remove();
@@ -10394,7 +10436,8 @@
           Object.assign(sess, out.state);
           sess.options_lang = lang;
           sess.started = true;
-          sess.messages.push({ role: "assistant", text: out.reply, source_pmid: out.state.revealed_source_pmid });
+          sess.messages.push({ role: "assistant", text: out.reply, source_pmid: out.state.revealed_source_pmid,
+            source_url: out.state.revealed_source_url });
           sess.question_id = this.newQuizId();
           this.saveStore();
           typing.remove();

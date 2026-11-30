@@ -18,17 +18,25 @@ const ClinicalQuiz = (() => {
     }
     return [[text,original],...replacements.map(r=>[text.slice(0,start)+r+text.slice(end),r])];
   }
+  const sourceIdentity = source => source?.pmid || source?.source_url;
   function sourceItems(primary) {
     if (primary?.quiz_mode!=='source_excerpt'||!Array.isArray(primary.quiz_items)) return [];
     const guideline=primary.guideline_evolution?.current_guideline?.pmid;
     const recommendation=primary.guideline_evolution?.recommendation_id, evidence=primary.supporting_evidence;
     const allowed=new Set([primary.lesson_format==='single_source'?primary.primary_source?.pmid:guideline]);
+    const primarySource=primary.primary_source;
+    const guidelineUrl=primary.lesson_format==='single_source' && primarySource?.kind==='guideline' &&
+      !primarySource.pmid && typeof primarySource.source_url==='string' && primarySource.source_url.startsWith('https://')
+      ? primarySource.source_url : null;
     if (primary.lesson_format!=='single_source'&&guideline&&recommendation&&evidence?.guideline_pmid===guideline&&evidence.recommendation_id===recommendation) allowed.add(evidence.pmid);
     return primary.quiz_items.map((item,i)=>[i,item]).filter(([,item])=>{
       if (!item) return false;
       const {pmid,quote,answer,start,distractors}=item;
-      const source=primary.quiz_source_texts?.[pmid];
-      if (typeof pmid!=='string'||pmid.trim()!==pmid||!/^[1-9][0-9]{0,8}$/.test(pmid)||!allowed.has(pmid)||typeof quote!=='string'||!quote.trim()||!Array.isArray(source)||!source.includes(quote)) return false;
+      if (Object.hasOwn(item,'source_url')) {
+        if (Object.hasOwn(item,'pmid')||!guidelineUrl||item.source_url!==guidelineUrl) return false;
+      } else if (typeof pmid!=='string'||pmid.trim()!==pmid||!/^[1-9][0-9]{0,8}$/.test(pmid)||!allowed.has(pmid)) return false;
+      const source=primary.quiz_source_texts?.[sourceIdentity(item)];
+      if (typeof quote!=='string'||!quote.trim()||!Array.isArray(source)||!source.includes(quote)) return false;
       if (typeof answer!=='string'||!answer||!Number.isInteger(start)||start<0) return false;
       const chars=Array.from(quote),end=start+Array.from(answer).length, alnum=/[\p{L}\p{N}]/u;
       if (chars.slice(start,end).join('')!==answer||alnum.test(chars[start-1]||'')||alnum.test(chars[end]||'')) return false;
@@ -65,10 +73,10 @@ const ClinicalQuiz = (() => {
         if (rows.length >= 4) break;
       }
     }
-    const theory = rows.map(({pmid, quote, start, answer, distractors}) => {
+    const theory = rows.map(({pmid, source_url, quote, start, answer, distractors}) => {
       const chars = Array.from(quote);
       const blank = chars.slice(0, start).join('') + ' ____ ' + chars.slice(start + Array.from(answer).length).join('');
-      return {type: 'theory', pmid, quote, answer: 'A', ai_generated: false, tier: 'medium', phase: 'practice', skill: 0,
+      return {type: 'theory', ...(source_url ? {source_url} : {pmid}), quote, answer: 'A', ai_generated: false, tier: 'medium', phase: 'practice', skill: 0,
         stem_vi: `Giá trị nào hoàn thành câu trích nguyên văn? “${blank}”`,
         stem_en: `Which value completes the verbatim excerpt? “${blank}”`,
         explanation_vi: 'Đối chiếu giá trị được báo cáo cùng kết quả và nhóm đối tượng trong câu trích.',
@@ -122,7 +130,7 @@ const ClinicalQuiz = (() => {
     return q;
   }
   function matchesSourceQuestion(current, canonical) {
-    return canonical && ['correct_key','source_quote','source_pmid'].every(k=>current[k]===canonical[k]) &&
+    return canonical && ['correct_key','source_quote','source_pmid','source_url'].every(k=>current[k]===canonical[k]) &&
       current.generation.source_id===canonical.generation.source_id && current.options?.length===4 &&
       current.options.every((o,i)=>o?.key===canonical.options[i].key&&o?.text===canonical.options[i].text);
   }
@@ -143,24 +151,26 @@ const ClinicalQuiz = (() => {
     if (/^(gen|case):/.test(sourceId||'')) return aiQuestion(primary,slotIdx,variantIdx,lang,difficulty,sourceId);
     const items=sourceItems(primary), available=sourceId?items.filter(([i])=>sourceId===`source:${i}`):items;
     if (!available.length) return null;
-    const [i,{pmid,quote,answer,start,distractors}]=available[variantIdx%available.length];
+    const [i,item]=available[variantIdx%available.length];
+    const {pmid,source_url,quote,answer,start,distractors}=item;
+    const citation=pmid?`PMID ${pmid}`:(primary.primary_source.issuer || source_url);
     const end=start+Array.from(answer).length, chars=Array.from(quote), texts=[answer,...distractors];
     const keys=Array.from('ABCD'), offset=(variantIdx+Math.floor(variantIdx/4))%4;
     const order=keys.map((_,j)=>(j-offset+4)%4), en=lang==='en', correct=keys[offset];
     const prompt=en?'Complete the verbatim source excerpt':'Điền vào chỗ trống trong trích đoạn nguyên văn';
     const explanation=en?'Correct answer':'Đáp án đúng';
     const guideline=primary.lesson_format==='single_source'
-      ?(primary.primary_source?.kind==='guideline'?primary.primary_source.pmid:null)
-      :primary.guideline_evolution.current_guideline.pmid, kind=pmid===guideline?'guideline':'trial';
+      ?(primary.primary_source?.kind==='guideline'?sourceIdentity(primary.primary_source):null)
+      :primary.guideline_evolution.current_guideline.pmid, kind=sourceIdentity(item)===guideline?'guideline':'trial';
     return {
-      question:`${prompt} (PMID ${pmid}): ${chars.slice(0,start).join('')}____${chars.slice(end).join('')}`,
+      question:`${prompt} (${citation}): ${chars.slice(0,start).join('')}____${chars.slice(end).join('')}`,
       options:keys.map((key,j)=>({key,text:texts[order[j]]})), correct_key:correct,
-      explanation:`${explanation}: ${correct}. “${quote}” (PMID ${pmid})`,
-      source_quote:quote,source_pmid:pmid,
+      explanation:`${explanation}: ${correct}. “${quote}” (${citation})`,
+      source_quote:quote,...(source_url?{source_url}:{source_pmid:pmid}),
       option_ids:Object.fromEntries(keys.map((key,j)=>[key,String(order[j])])),
       generation:{slot_idx:slotIdx,variant_idx:variantIdx,source_id:`source:${i}`,difficulty},
       question_kind:kind,difficulty,subskill_idx:kind==='guideline'?0:1,
-      required_subskills:[...new Set(items.map(([,item])=>item.pmid===guideline?0:1))].sort(),
+      required_subskills:[...new Set(items.map(([,item])=>sourceIdentity(item)===guideline?0:1))].sort(),
       option_kinds:Object.fromEntries(keys.map(k=>[k,kind])),
       distractor_types:Object.fromEntries(keys.filter(k=>k!==correct).map(k=>[k,'numeric']))
     };
@@ -260,6 +270,7 @@ const ClinicalQuiz = (() => {
     const state=JSON.parse(JSON.stringify(input)),en=lang==='en';
     const sourceOnly=primary.quiz_mode==='source_excerpt';
     delete state.revealed_source_pmid;
+    delete state.revealed_source_url;
     const migration=migrateSourceReview(primary,state,lang);
     if (migration && action!=='start_diagnostic') {
       const {index,question,keep,revealed}=migration;
@@ -295,7 +306,10 @@ const ClinicalQuiz = (() => {
         : (en?'Which part of the claim in your chosen option would the cited excerpt need to support?':'Trích đoạn được dẫn cần xác nhận phần nào trong nhận định bạn đã chọn?');
       return {reply:(en?'Not quite. Try again: ':'Chưa đúng. Thử lại: ')+hint,state,eval:'wrong'};
     }
-    if (['answer','just_tell_me'].includes(action) && sourceOnly) state.revealed_source_pmid=current.source_pmid;
+    if (['answer','just_tell_me'].includes(action) && sourceOnly) {
+      if (current.source_url) state.revealed_source_url=current.source_url;
+      else state.revealed_source_pmid=current.source_pmid;
+    }
     if (action==='just_tell_me' || (action==='answer' && !correct)) {
       Object.assign(state,{correct_key:current.correct_key,explanation:current.explanation,current_options:current.options,last_question:current.question});
       if (action==='answer' && !state.question_revealed) {state.answered_count=(state.answered_count||0)+Number(!pendingRetry);state.attempts_on_current=(state.attempts_on_current||0)+1;state.streak=0;}

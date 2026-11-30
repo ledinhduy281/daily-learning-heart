@@ -9,6 +9,7 @@ def turn(primary, state, lang, action, user_answer='', selected_choice=''):
     source_only = primary.get('quiz_mode') == 'source_excerpt'
     state = copy.deepcopy(state)
     state.pop('revealed_source_pmid', None)
+    state.pop('revealed_source_url', None)
     if source_only and action != 'start_diagnostic':
         migration = migrate_source_review(primary, state, lang)
         if migration:
@@ -40,7 +41,10 @@ def turn(primary, state, lang, action, user_answer='', selected_choice=''):
         return ('Please restart the quiz; this saved question has no reliable answer rationale.' if en else
                 'Vui lòng bắt đầu lại bài trắc nghiệm; câu đã lưu chưa có giải thích đáp án đáng tin cậy.'), state, 'partial'
     if action in ('answer', 'just_tell_me') and source_only:
-        state['revealed_source_pmid'] = current['source_pmid']
+        if 'source_url' in current:
+            state['revealed_source_url'] = current['source_url']
+        else:
+            state['revealed_source_pmid'] = current['source_pmid']
     correct = valid and choice == current['correct_key']
     if action == 'just_tell_me' or (action == 'answer' and not correct):
         state.update(correct_key=current['correct_key'], explanation=current['explanation'],

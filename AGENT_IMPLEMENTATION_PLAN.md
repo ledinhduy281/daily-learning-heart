@@ -46,6 +46,12 @@ The bundle assigns a JSON payload to `window.EBM_BRIEFINGS_DATA`. It includes `b
 
 Structured fields can be absent from older or model-generated records. Do not assume every record has both languages, a live match, or all trial statistics. The regular guideline refresh publishes the structured briefing, not a general news feed of `crawled_articles`. Use the canonical `date` rather than a stored display label for date comparisons.
 
+### Recent guideline PDFs
+
+A VA/DoD primary guideline may use `source_url` (the official HTTPS PDF), `issuer` and `version` instead of a PMID and DOI. Its rendered `url` matches `source_url`. It is cited directly, not verified through PubMed. Its teaching file starts with the same PDF URL. If the catalog declares one `secondary_source` for Block B, the next header line is that study's PMID; the study also gets its own citation. The publication gate rejects extra sources and mismatched citations.
+
+`guideline_verbatim` excerpts contain the English recommendation text, the PDF `source_url`, a positive `recommendation` number, its GRADE `strength`, and a page `locator` in `p. N` format. Theory rows use exactly one source identifier: `pmid` for existing articles or `source_url` for the guideline; `quiz_source_texts` is keyed by that identifier. Mark numeric blanks with `[[...]]` in the catalog text. Secondary evidence does not supply theory items. The scheduled Groq case generator still requires PMID-keyed excerpts and skips URL-only lessons.
+
 ## Change checklist
 
 1. Change the curated source or generator instead of hand-editing generated output as the sole fix.

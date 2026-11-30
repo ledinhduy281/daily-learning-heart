@@ -70,8 +70,22 @@ def section_label(lang, key, source=None):
 # mark one number per line with [[ ]] so the quiz can blank it. Guidelines without lines have no quiz.
 PHYSICIAN_LINES = {}
 
+GRADE_STRENGTHS = ("Strong for", "Weak for", "Neither for nor against")
+PUBLIC_DOMAIN_NOTES = {
+    "vi": "Văn bản của chính phủ Mỹ (public domain); VA/DoD không bảo trợ ứng dụng này.",
+    "en": "US government work (public domain); VA/DoD does not endorse this app.",
+}
 
-def _source(pid, slug, kind, pmid, doi, name, journal, online_date, title, quiz=(), copyright="", label=""):
+def _source(pid, slug, kind, pmid, doi, name, journal, online_date, title, quiz=(), copyright="", label="",
+            *, source_url=None, issuer=None, version=None, guideline_lines=(), secondary_source=None):
+    if source_url is not None:
+        if kind != "guideline" or pmid or doi or issuer != "VA/DoD" or not version:
+            raise ValueError("A URL-only source must identify a VA/DoD guideline and its version")
+        return dict(pillar_id=pid, id=slug, kind=kind, name=name, label=label, online_date=online_date,
+                    title=title, source_url=source_url, issuer=issuer, version=version,
+                    guideline_lines=tuple(guideline_lines), secondary_source=secondary_source)
+    if issuer or version or guideline_lines or secondary_source is not None:
+        raise ValueError("URL-only guideline metadata requires a source URL")
     return dict(pillar_id=pid, id=slug, kind=kind, pmid=pmid, doi=doi, name=name, journal=journal,
                 online_date=online_date, title=title, quiz=quiz, copyright=copyright, label=label,
                 physician_lines=tuple(PHYSICIAN_LINES.get(slug, ())))
@@ -177,10 +191,15 @@ def is_recent(source, edition_date=RECENT_EDITION_DATE, window_days=SOURCE_WINDO
     return 0 <= source_age_days(source, edition_date) <= window_days
 
 
-def load_recent_teaching(slug):
+def load_recent_teaching(slug, identity_key="pmid"):
     path = DIRECTORY / f"{slug}.md"
     header, *languages = re.split(r"^# (vi|en)\s*\n", path.read_text(encoding="utf-8"), flags=re.M)
-    notes = {"pmid": header.strip()}
+    identity, *secondary = header.strip().splitlines()
+    notes = {identity_key: identity}
+    if secondary:
+        if identity_key != "source_url" or len(secondary) != 1:
+            raise ValueError(f"Invalid secondary-source header in {path.name}")
+        notes["secondary_pmid"] = secondary[0]
     for index in range(0, len(languages), 2):
         lang, body = languages[index:index + 2]
         preamble, *parts = re.split(r"^## ([a-z_]+)\s*\n", body, flags=re.M)
@@ -191,7 +210,7 @@ def load_recent_teaching(slug):
             else [paragraph.strip() for paragraph in text.strip().split("\n\n")]
             for key, text in zip(parts[::2], parts[1::2])
         }
-    if set(notes) != {"pmid", "vi", "en"}:
+    if not {"vi", "en"} <= notes.keys():
         raise ValueError(f"{path.name} must have Vietnamese and English sections")
     if notes["vi"].keys() != notes["en"].keys():
         raise ValueError(f"{path.name} must have matching Vietnamese and English sections")
@@ -199,10 +218,24 @@ def load_recent_teaching(slug):
 
 
 def citation_url(source):
+    if "source_url" in source:
+        return source["source_url"]
     return f"https://pubmed.ncbi.nlm.nih.gov/{source['pmid']}/"
 
 
+def source_anchor(source):
+    if "source_url" in source:
+        return {"title": source["name"], "url": citation_url(source), "source": source["issuer"],
+                "source_url": source["source_url"]}
+    return {"title": source["name"], "pmid": source["pmid"], "doi": source["doi"], "url": citation_url(source)}
+
+
 def source_excerpts(source):
+    if "source_url" in source:
+        return [{"kind": "guideline_verbatim", "source_url": citation_url(source), "url": citation_url(source),
+                 "text": line["text"].replace("[[", "").replace("]]", ""),
+                 "strength": line["strength"], "recommendation": line["recommendation"], "locator": line["locator"]}
+                for line in source["guideline_lines"]]
     if source["physician_lines"]:
         return [{"kind": "physician_entered", "pmid": source["pmid"], "url": citation_url(source),
                  "text": line["text"].replace("[[", "").replace("]]", ""),
@@ -215,7 +248,8 @@ def source_excerpts(source):
 
 def quiz_passages(source):
     if source["kind"] == "guideline":
-        return tuple(line["text"] for line in source["physician_lines"])
+        return tuple(line["text"] for line in source[
+            "guideline_lines" if "source_url" in source else "physician_lines"])
     return source["quiz"]
 
 
@@ -225,6 +259,10 @@ def _escape(text):
 
 def citation_line(source, lang):
     labels = SOURCE_LABELS[lang]
+    if "source_url" in source:
+        return (f"**[{_escape(source['name'])}]({citation_url(source)})**\n\n"
+                f"{labels[source['kind']]} · {source['issuer']} · {source['version']}\n\n"
+                f"*{PUBLIC_DOMAIN_NOTES[lang]}*")
     online = "Đăng trực tuyến" if lang == "vi" else "Published online"
     return (f"**[{_escape(source['name'])}](https://doi.org/{source['doi']})**\n\n"
             f"{labels[source['kind']]} · {source['journal']} · {online} {source['online_date']} · "
@@ -232,7 +270,12 @@ def citation_line(source, lang):
 
 
 def excerpt_markdown(excerpt, lang):
-    if excerpt["kind"] == "physician_entered":
+    if excerpt["kind"] == "guideline_verbatim":
+        label = "Trích nguyên văn VA/DoD (tiếng Anh)" if lang == "vi" else "Verbatim from VA/DoD"
+        recommendation = "Khuyến cáo" if lang == "vi" else "Recommendation"
+        meta = (f"{recommendation} {excerpt['recommendation']} · GRADE: {_escape(excerpt['strength'])} · "
+                f"{_escape(excerpt['locator'])} · [VA/DoD]({excerpt['url']})")
+    elif excerpt["kind"] == "physician_entered":
         label = "Dòng khuyến cáo do bác sĩ nhập (nguyên văn)" if lang == "vi" else "Physician-entered recommendation line (verbatim)"
         meta = f"Class {_escape(excerpt['class'])} · Level {_escape(excerpt['level'])} · {_escape(excerpt['locator'])}"
     else:
@@ -251,10 +294,16 @@ def recent_markdown(lesson, lang):
         return "".join(f"\n\n### {section_label(lang, key, source)}\n\n" + "\n\n".join(notes[key]) for key in keys if key in notes)
 
     a = "Nguồn chính" if lang == "vi" else "Primary source"
-    b = "Đọc kỹ cùng nguồn" if lang == "vi" else "Close reading of the same source"
+    secondary = lesson.get("secondary_source")
+    b = ("Bằng chứng bổ trợ" if lang == "vi" else "Supporting evidence") if secondary else (
+        "Đọc kỹ cùng nguồn" if lang == "vi" else "Close reading of the same source")
     body = f"## Block A — {a}\n\n{citation_line(source, lang)}\n\n*{curated}*" + sections(BLOCK_A_SECTIONS)
-    body += f"\n\n## Block B — {b}\n\n{citation_line(source, lang)}\n\n*{curated}*" + sections(BLOCK_B_SECTIONS)
-    body += "".join(excerpt_markdown(excerpt, lang) for excerpt in lesson["source_excerpts"])
+    excerpts = "".join(excerpt_markdown(excerpt, lang) for excerpt in lesson["source_excerpts"])
+    if "source_url" in source:
+        body += excerpts
+    body += f"\n\n## Block B — {b}\n\n{citation_line(secondary or source, lang)}\n\n*{curated}*" + sections(BLOCK_B_SECTIONS)
+    if "source_url" not in source:
+        body += excerpts
     body += f"\n\n## {labels['pearls']}\n\n" + "\n".join(f"- {pearl}" for pearl in notes["pearls"])
     return f"{body}\n\n*{lesson[f'disclaimer_{lang}']}*"
 
@@ -263,7 +312,9 @@ def build_recent_lesson(pillar, date_str):
     datetime.date.fromisoformat(date_str)
     pid = pillar["id"]
     source = SOURCES[pid]
-    public = {key: source[key] for key in ("id", "kind", "label", "name", "journal", "online_date", "pmid", "doi")}
+    url_only = "source_url" in source
+    keys = ("online_date", "source_url", "issuer", "version") if url_only else ("journal", "online_date", "pmid", "doi")
+    public = {key: source[key] for key in ("id", "kind", "label", "name", *keys)}
     excerpts = source_excerpts(source)
     lesson = {
         "id": f"ebm-{date_str}-p{pid}-focused",
@@ -279,22 +330,28 @@ def build_recent_lesson(pillar, date_str):
         "lesson_format": "single_source",
         "lesson_version": RECENT_LESSON_VERSION,
         "primary_source": {**public, "url": citation_url(source), "window_days": SOURCE_WINDOW_DAYS},
-        "teaching": load_recent_teaching(source["id"]),
+        "teaching": load_recent_teaching(source["id"], "source_url" if url_only else "pmid"),
         "source_excerpts": excerpts,
-        "pubmed_anchors": [{"title": source["name"], "pmid": source["pmid"], "doi": source["doi"],
-                            "url": citation_url(source)}],
+        "pubmed_anchors": [source_anchor(source)],
         "lesson_provenance": {
-            "primary_source": "pubmed_metadata",
+            "primary_source": "official_guideline" if url_only else "pubmed_metadata",
             "teaching": "curated_unreviewed",
             "excerpts": excerpts[0]["kind"] if excerpts else None,
         },
     }
+    secondary = source.get("secondary_source")
+    if secondary is not None:
+        lesson["secondary_source"] = {
+            key: secondary[key] for key in ("id", "kind", "label", "name", "journal", "online_date", "pmid", "doi")
+        }
+        lesson["secondary_source"]["url"] = citation_url(secondary)
+        lesson["pubmed_anchors"].append(source_anchor(secondary))
     passages = quiz_passages(source)
     if passages:
         lesson["quiz_mode"] = "source_excerpt"
-        lesson.update(build_source_quiz(source["pmid"], passages))
+        lesson.update(build_source_quiz(source.get("pmid"), passages, source_url=source.get("source_url")))
     else:
-        lesson["quiz_status"] = "awaiting_physician_excerpts"
+        lesson["quiz_status"] = "awaiting_guideline_excerpts" if url_only else "awaiting_physician_excerpts"
         lesson["quiz_items"] = []
     for i, lang in enumerate(("vi", "en")):
         lesson[f"title_{lang}"] = source["title"][i]

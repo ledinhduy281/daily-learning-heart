@@ -5,16 +5,101 @@ from pathlib import Path
 from unittest.mock import patch
 
 import recent_lessons
+from clinical_mcq import build_source_review_question
 from fetch_daily_ebm import PILLARS
 from pipeline.validate_lesson import validate_lesson
+from socratic_quiz import turn
 from recent_lessons import (RECENT_EDITION_DATE, SOURCES, build_recent_lesson, build_recent_templates,
                             is_recent, source_age_days)
 
 PRIORITY = {"guideline": 0, "systematic_review_meta_analysis": 1, "landmark_rct": 2,
             "real_world_cohort_registry": 3, "expert_consensus": 4}
 
+GUIDELINE_PDF = ("https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/"
+                 "HTN-CPG_2026-Guideline_final_20261027.pdf")
+
 
 class RecentLessonTests(unittest.TestCase):
+    def guideline_fixture(self, *, with_excerpt=True, with_secondary=True):
+        line = {"text": "Synthetic test sentence with [[120]] units.", "strength": "Strong for",
+                "recommendation": 4, "locator": "p. 12"}
+        source = recent_lessons._source(
+            1, "fixture-guideline", "guideline", None, None, "VA/DoD guideline fixture", "", "2026-10-27",
+            ("Khuyến cáo thử nghiệm", "Guideline fixture"), source_url=GUIDELINE_PDF, issuer="VA/DoD",
+            version="v5.0, 2026", guideline_lines=(line,) if with_excerpt else (),
+            secondary_source=SOURCES[1] if with_secondary else None,
+        )
+        header = GUIDELINE_PDF + ("\n42842238" if with_secondary else "")
+        body = ""
+        for lang in ("vi", "en"):
+            body += f"\n# {lang}\n" + "".join(
+                f"\n## {key}\n\n{lang} {key} fixture.\n" + (f"{lang} second takeaway.\n" if key == "pearls" else "")
+                for key in recent_lessons.SECTIONS)
+        with patch.dict(SOURCES, {1: source}), patch.object(Path, "read_text", return_value=header + body):
+            lesson = build_recent_lesson(PILLARS[0], RECENT_EDITION_DATE)
+            validate_lesson(lesson, PILLARS[0], RECENT_EDITION_DATE)
+        return lesson
+
+    def test_url_guideline_uses_primary_for_theory_and_secondary_only_for_block_b(self):
+        lesson = self.guideline_fixture()
+        self.assertFalse(lesson["verified_step0"])
+        self.assertEqual(lesson["primary_source"]["url"], GUIDELINE_PDF)
+        self.assertNotIn("pmid", lesson["primary_source"])
+        excerpt, = lesson["source_excerpts"]
+        self.assertEqual(excerpt["kind"], "guideline_verbatim")
+        self.assertEqual(lesson["quiz_source_texts"], {GUIDELINE_PDF: [excerpt["text"]]})
+        for lang, field in (("vi", "part1_vi_markdown"), ("en", "part2_en_markdown")):
+            a, b = lesson[field].split("## Block B")
+            for text in (GUIDELINE_PDF, "v5.0, 2026", "GRADE: Strong for", "p. 12", recent_lessons.PUBLIC_DOMAIN_NOTES[lang]):
+                self.assertIn(text, a)
+            self.assertNotIn("PMID", a)
+            self.assertNotIn("physician-entered", a)
+            self.assertNotIn(excerpt["text"], b)
+            self.assertIn("https://pubmed.ncbi.nlm.nih.gov/42842238/", b)
+        question = build_source_review_question(lesson, 0, 0, "en", "normal")
+        self.assertIn("____", question["question"])
+        self.assertNotIn("PMID", question["explanation"])
+        _, state, _ = turn(lesson, {"current_question": question}, "en", "just_tell_me")
+        self.assertEqual(state["revealed_source_url"], GUIDELINE_PDF)
+
+    def test_url_guideline_without_excerpts_or_secondary_has_no_theory(self):
+        lesson = self.guideline_fixture(with_excerpt=False, with_secondary=False)
+        self.assertNotIn("secondary_source", lesson)
+        self.assertEqual(lesson["quiz_status"], "awaiting_guideline_excerpts")
+        self.assertEqual(lesson["quiz_items"], [])
+        self.assertIsNone(build_source_review_question(lesson, 0, 0, "vi", "normal"))
+
+    def test_url_guideline_rejects_wrong_identity_or_undeclared_secondary_evidence(self):
+        lesson = self.guideline_fixture()
+        for label, mutate, error in (
+            ("undeclared", lambda b: b.pop("secondary_source"), "mismatched lesson citation"),
+            ("wrong study", lambda b: b["teaching"].update(secondary_pmid="123"), "walkthrough must match"),
+            ("wrong strength", lambda b: b["source_excerpts"][0].update(strength="Class I"), "GRADE strength"),
+            ("missing page", lambda b: b["source_excerpts"][0].update(locator="Table A"), "PDF page locator"),
+            ("wrong PDF", lambda b: b["primary_source"].update(source_url="https://example.com/x.pdf"), "official VA/DoD PDF"),
+            ("foreign excerpt", lambda b: b["quiz_items"][0].update(source_url=GUIDELINE_PDF + ".other"), "marked offset"),
+            ("mixed identity", lambda b: b["quiz_items"][0].update(pmid="42842238"), "marked offset"),
+        ):
+            with self.subTest(label=label):
+                invalid = copy.deepcopy(lesson)
+                mutate(invalid)
+                with self.assertRaisesRegex(ValueError, error):
+                    validate_lesson(invalid, PILLARS[0], RECENT_EDITION_DATE, recorded=True)
+
+    def test_url_guideline_chat_cites_the_pdf_without_pubmed_lookup(self):
+        import fetch_daily_ebm as app
+        lesson = self.guideline_fixture()
+        with patch.object(app, "load_existing_briefings", return_value=[lesson]), \
+                patch.object(app, "_load_chat_quota", return_value={}), \
+                patch.object(app, "_resolve_chat_llm_key", return_value=("", "")), \
+                patch.object(app, "_fetch_openfda_drug_note", return_value=""), \
+                patch.object(app, "_fetch_pubmed_with_abstracts") as pubmed:
+            result = app.answer_ebm_chat_query({"query": "What is the hypertension guideline?", "lang": "en"})
+        pubmed.assert_not_called()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["sources"][0]["url"], GUIDELINE_PDF)
+        self.assertNotIn("pmid", result["sources"][0])
+
     def test_every_pillar_has_one_primary_source_from_the_last_three_months(self):
         self.assertEqual(sorted(SOURCES), list(range(1, 11)))
         for pid, source in SOURCES.items():
