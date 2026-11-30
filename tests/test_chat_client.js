@@ -36,9 +36,21 @@ async function checkFocusedPastedQuestions() {
   const bundle = window.EBM_BRIEFINGS_DATA;
   const pci = bundle.briefings.find(b => b.id === 'ebm-2026-11-28-p3-focused');
   const sandbox = vm.createContext({window, SearchRanking, ClinicalQuiz, CaseQuiz});
+  vm.runInContext(html.slice(html.indexOf("    function isOfficialGuidelineUrl("),
+    html.indexOf("    function renderPrimarySourceRefBox(")), sandbox);
   vm.runInContext(html.slice(html.indexOf('    const CHAT_SYNONYMS = {'), html.indexOf('    const CARDIO_DRUG_MAP = {')), sandbox);
   vm.runInContext(html.slice(html.indexOf('    const SocraticTutor = {'), html.indexOf('    window.SocraticTutor = SocraticTutor;')), sandbox);
   const chat = vm.runInContext(`(${object})`, sandbox);
+  const htn = bundle.briefings.find(b => b.id === 'ebm-2026-11-26-p1-focused');
+  for (const [lang, question, recommendation] of [
+    ['en', 'VA/DoD diastolic goal', /Recommendation 5.*diastolic blood pressure.*below 90 mmHg.*aged 30 or older/],
+    ['vi', 'Mục tiêu huyết áp tâm trương của VA/DoD', /Khuyến cáo 5.*huyết áp tâm trương.*dưới 90 mmHg.*từ 30 tuổi trở lên/],
+    ['en', 'VA/DoD systolic goal', /Recommendation 4.*systolic blood pressure.*below 130 mmHg/],
+    ['vi', 'Mục tiêu huyết áp tâm thu của VA/DoD', /Khuyến cáo 4.*huyết áp tâm thu.*dưới 130 mmHg/]
+  ]) {
+    const {markdown} = await chat.composeClientDeterministicAnswer(question, htn, [], null, lang, 'short');
+    assert.match(markdown, recommendation);
+  }
   const arni = bundle.focused_lessons['5'];
   for (const [lang, question, benefit, harm] of [
     ['vi', 'ARNI meta-analysis kết luận gì', /suy giảm chức năng thận thấp hơn/, /hạ huyết áp có triệu chứng cao hơn/],
@@ -152,7 +164,7 @@ async function checkFocusedPastedQuestions() {
     assert.match(markdown, /24[ ,]634/);
     assert.doesNotMatch(markdown, /NNT/);
   }
-  const ckd = Object.values(bundle.focused_lessons).find(b => b.primary_source?.pmid === '42842238');
+  const ckd = Object.values(bundle.focused_lessons).find(b => b.secondary_source?.pmid === '42842238');
   for (const [lang, question, evidence] of [
     ['en', 'How do I calculate absolute benefit using the relative risk of 30% or greater eGFR decline?', /RR 1\.42/],
     ['en', 'What was the relative risk of 30% or higher eGFR decline?', /RR 1\.42/],

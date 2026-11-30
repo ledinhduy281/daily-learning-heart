@@ -173,6 +173,8 @@ assert.equal(unlocked.final.length, bank.skills.length + 1);
 const html = fs.readFileSync(require.resolve("../index.html"), "utf8");
 const tutorCode = html.match(/const SocraticTutor = \{[\s\S]*?\n    \};/)[0];
 const escapeHtml = html.match(/    function escapeHtml\(str\) \{[\s\S]*?\n    \}/)[0];
+const guidelineHelpers = ["isOfficialGuidelineUrl", "guidelinePdfLink"].map(name =>
+  html.match(new RegExp(`    function ${name}\\([^]*?\\n    \\}`))[0]).join("\n");
 const escape = vm.runInNewContext(escapeHtml + ";escapeHtml");
 const nodes = {
   socraticCourse: {hidden: true}, socraticTutorSection: {toggleAttribute() {}},
@@ -186,7 +188,7 @@ const sandbox = {App, CaseQuiz, ClinicalQuiz, SOCRATIC_STATE_KEY: "socratic",
   safeStorageGet: () => saved, safeStorageSet: (_, value) => { saved = value; },
 };
 const buildTutor = () => {
-  const tutor = vm.runInNewContext(escapeHtml + "\n" + tutorCode + ";SocraticTutor", {...sandbox});
+  const tutor = vm.runInNewContext([escapeHtml, guidelineHelpers, tutorCode, "SocraticTutor"].join("\n"), {...sandbox});
   tutor.loadStore();
   tutor.quizSourceLabel = () => "";
   return tutor;
@@ -261,7 +263,21 @@ for (const source of [...bundle.briefings, ...Object.values(bundle.focused_lesso
 }
 const local = ClinicalQuiz.sourceCourse(today);
 assert.equal(local.items.length, 3);
-assert.ok(local.items.every(q => !q.ai_generated && today.quiz_source_texts[q.pmid].includes(q.quote)));
+assert.ok(local.items.every(q => !q.ai_generated && today.quiz_source_texts[q.source_url].includes(q.quote)));
+const legacyOfflineKey = `${today.id}#offline-theory`;
+tutor.store[legacyOfflineKey] = {course: {compact: true, stage: "mastered"}};
+assert.notEqual(tutor.sessionKey(1, today), legacyOfflineKey);
+assert.equal(tutor.getSession(1, today).started, false, "VA/DoD must not inherit a passed CKD assessment");
+const stable = bundle.focused_lessons["8"];
+const stableKey = `${stable.id}#offline-theory`;
+tutor.store[stableKey] = {course: {compact: true, stage: "mastered"}};
+assert.equal(tutor.getSession(8, stable).started, true, "unchanged PMID lessons keep their offline progress");
+const replacementPmid = "12345678";
+const replacement = {...stable, primary_source: {...stable.primary_source, pmid: replacementPmid},
+  quiz_items: stable.quiz_items.map(q => ({...q, pmid: replacementPmid})),
+  quiz_source_texts: {[replacementPmid]: stable.quiz_source_texts[stable.primary_source.pmid]}};
+assert.notEqual(tutor.sessionKey(8, replacement), stableKey);
+assert.equal(tutor.getSession(8, replacement).started, false, "replacing a PMID must also isolate offline progress");
 App.selected = today;
 App.currentLang = "vi";
 const legacyTheory = {started: true, answered_count: 2, correct_count: 1,
@@ -286,6 +302,7 @@ assert.match(markup(), /Not quite\. Try again:/);
 tutor.courseAction("answer", badChoice);
 assert.match(markup(), /Incorrect after two attempts/);
 assert.ok(markup().includes(`<blockquote>“${escape(local.items[0].quote)}”</blockquote>`));
+assert.ok(markup().includes(today.primary_source.source_url));
 tutor.courseAction("next");
 for (let i = 1; i < local.items.length; i++) {
   tutor.courseAction("answer", localQuestion().correct_key);

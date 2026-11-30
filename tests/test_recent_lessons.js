@@ -63,12 +63,19 @@ for (const lesson of lessons) for (const isVi of [true, false]) {
   assert.equal(Dom.trialsSection.className, "trials-section summary-card-feature");
   assert.equal(Dom.trialsSectionHeading.className, "summary-title-line");
   assert.match(blockA, refBox, lesson.id);
-  assert.equal(blockB.match(refBox)[0], blockA.match(refBox)[0], `${lesson.id}: Block B citation must match Block A`);
+  if (lesson.secondary_source) {
+    assert.ok(blockA.includes(source.source_url));
+    assert.doesNotMatch(blockA, /PubMed|PMID/);
+    assert.ok(blockB.includes(lesson.secondary_source.url));
+  } else {
+    assert.equal(blockB.match(refBox)[0], blockA.match(refBox)[0], `${lesson.id}: Block B citation must match Block A`);
+  }
   assert.doesNotMatch(blockB, /trial-box-header|trial-journal-tag/);
-  for (const html of [blockA, blockB]) {
-    assert.ok(html.includes(`https://pubmed.ncbi.nlm.nih.gov/${source.pmid}/`));
-    assert.ok(html.includes(`https://doi.org/${source.doi}`));
-    assert.ok(html.includes(source.online_date.split("-").reverse().join("/")));
+  for (const [html, citation] of lesson.secondary_source
+    ? [[blockB, lesson.secondary_source]] : [[blockA, source], [blockB, source]]) {
+    assert.ok(html.includes(`https://pubmed.ncbi.nlm.nih.gov/${citation.pmid}/`));
+    assert.ok(html.includes(`https://doi.org/${citation.doi}`));
+    assert.ok(html.includes(citation.online_date.split("-").reverse().join("/")));
   }
   const notes = lesson.teaching[isVi ? "vi" : "en"];
   const walkthrough = Dom.evolutionPipelineRow.innerHTML;
@@ -121,8 +128,10 @@ for (const lesson of lessons) for (const isVi of [true, false]) {
   for (const key of ["design", "findings", "limits"]) {
     assert.ok(notes[key].every(p => blockB.includes(context.escapeHtml(p))), `${lesson.id} ${key}`);
   }
-  for (const excerpt of lesson.source_excerpts) assert.ok(blockB.includes(context.escapeHtml(excerpt.text)));
-  assert.equal(/No quiz yet|Chưa có quiz/.test(blockB), source.kind === "guideline", lesson.id);
+  for (const excerpt of lesson.source_excerpts) {
+    assert.ok((source.source_url ? walkthrough : blockB).includes(context.escapeHtml(excerpt.text)));
+  }
+  assert.equal(/No quiz yet|Chưa có quiz/.test(blockB), source.kind === "guideline" && !source.source_url, lesson.id);
   context.renderPearls(lesson, isVi);
   assert.ok(notes.pearls.every(p => Dom.pearlsStackDeck.innerHTML.includes(p)), lesson.id);
 }
@@ -136,7 +145,7 @@ const quote = "Synthetic test sentence with 120 units.";
 const guideline = {
   ...templates[0],
   primary_source: {kind: "guideline", source_url: url, name: "VA/DoD test PDF", issuer: "VA/DoD", version: "v5.0, 2026"},
-  secondary_source: templates[0].primary_source,
+  secondary_source: templates[0].secondary_source,
   source_excerpts: [{kind: "guideline_verbatim", source_url: url, url, text: quote,
     strength: "Strong for", recommendation: 4, locator: "p. 12"}],
   quiz_mode: "source_excerpt",

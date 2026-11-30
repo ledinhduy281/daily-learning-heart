@@ -20,6 +20,14 @@ assert.equal(quiz.hasSourceItems({...lesson, supporting_evidence: {...lesson.sup
 assert.ok(bundle.briefings.filter(b => b.date < bundle.lesson_gate_start).every(b => !quiz.hasSourceItems(b)));
 for (const recent of lessons.filter(b => b.lesson_format === "single_source")) {
   const guideline = recent.primary_source.kind === "guideline";
+  if (recent.primary_source.source_url) {
+    const url = recent.primary_source.source_url;
+    assert.ok(quiz.hasSourceItems(recent), recent.id);
+    assert.ok(recent.quiz_items.every(q => q.source_url === url && !("pmid" in q)));
+    assert.equal(quiz.hasSourceItems({...recent, primary_source: {...recent.primary_source, source_url: "https://example.org/"}}), false);
+    assert.equal(quiz.build(recent, 0, 0, "en").question_kind, "guideline");
+    continue;
+  }
   assert.equal(quiz.hasSourceItems(recent), !guideline, recent.id);
   if (guideline) continue;
   assert.ok(recent.quiz_items.every(q => q.pmid === recent.primary_source.pmid));

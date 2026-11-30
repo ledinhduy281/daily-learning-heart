@@ -6918,7 +6918,7 @@
         "intracoronary-imaging-pci-ma": ["Vì sao chụp mạch có thể bỏ sót vấn đề", "What angiography can miss"],
         "af-pci-antithrombotic-ipd-nma": ["Vì sao cần cân bằng huyết khối và chảy máu", "Why thrombosis and bleeding must be balanced"],
         "laac-high-risk-af-ipd-ma": ["Vì sao đóng tiểu nhĩ làm thay đổi nguy cơ", "How appendage closure changes risk"],
-        "intensive-bp-ckd-ma": ["Vì sao huyết áp thấp hơn bảo vệ tim nhưng làm eGFR giảm", "Why lower pressure protects the heart yet lowers eGFR"],
+        "va-dod-hypertension-goals": ["Vì sao tâm thu và tâm trương cần đọc riêng", "Why systolic and diastolic targets need separate evidence"],
         "attr-cm-gene-silencer-ma": ["Vì sao TTR lắng đọng làm tổn thương tim", "How transthyretin damages the heart"],
         "bproad-intensive-bp-cognition": ["Huyết áp và não: cơ chế", "Blood pressure and the brain"],
         "poet-ii-response-tailored-antibiotics": ["Cơ sở sinh lý bệnh", "Pathophysiology"],
@@ -9282,6 +9282,8 @@
       isBusy: false,
       store: {},
       curPillarId: 1,
+      legacyOfflinePmids: [null, "42842238", "42670961", "42747372", "42669062", "43012096",
+        "43018508", "42663314", "42669065", "42910416", "43020520"],
 
       init() {
         this.loadStore();
@@ -9455,7 +9457,11 @@
         const set = briefing?.generated_quiz?.set_id;
         if (!briefing?.id) return String(pid);
         if (set) return `${briefing.id}#${set}`;
-        return this.courseFor(briefing)?.compact ? `${briefing.id}#offline-theory` : briefing.id;
+        if (!this.courseFor(briefing)?.compact) return briefing.id;
+        const key = `${briefing.id}#offline-theory`;
+        const {pmid, source_url: url} = briefing.primary_source || {};
+        if (pmid && pmid !== this.legacyOfflinePmids[briefing.pillar_id]) return `${key}:pmid:${pmid}`;
+        return url && !pmid ? `${key}:url:${encodeURIComponent(url)}` : key;
       },
 
       courseFor(b) {

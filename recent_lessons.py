@@ -47,7 +47,7 @@ MECHANISM_LABELS = {
     "intracoronary-imaging-pci-ma": ("Vì sao chụp mạch có thể bỏ sót vấn đề", "What angiography can miss"),
     "af-pci-antithrombotic-ipd-nma": ("Vì sao cần cân bằng huyết khối và chảy máu", "Why thrombosis and bleeding must be balanced"),
     "laac-high-risk-af-ipd-ma": ("Vì sao đóng tiểu nhĩ làm thay đổi nguy cơ", "How appendage closure changes risk"),
-    "intensive-bp-ckd-ma": ("Vì sao huyết áp thấp hơn bảo vệ tim nhưng làm eGFR giảm", "Why lower pressure protects the heart yet lowers eGFR"),
+    "va-dod-hypertension-goals": ("Vì sao tâm thu và tâm trương cần đọc riêng", "Why systolic and diastolic targets need separate evidence"),
     "attr-cm-gene-silencer-ma": ("Vì sao TTR lắng đọng làm tổn thương tim", "How transthyretin damages the heart"),
     "bproad-intensive-bp-cognition": ("Huyết áp và não: cơ chế", "Blood pressure and the brain"),
     "poet-ii-response-tailored-antibiotics": ("Cơ sở sinh lý bệnh", "Pathophysiology"),
@@ -91,15 +91,29 @@ def _source(pid, slug, kind, pmid, doi, name, journal, online_date, title, quiz=
                 physician_lines=tuple(PHYSICIAN_LINES.get(slug, ())))
 
 
+CKD_META_ANALYSIS = _source(
+    1, "intensive-bp-ckd-ma", "systematic_review_meta_analysis", "42842238", "10.1001/jamacardio.2026.4445",
+    "Intensive vs Standard Blood Pressure Lowering in People With and Without Chronic Kidney Disease: A Systematic Review and Meta-Analysis",
+    "JAMA Cardiol", "2026-10-07",
+    ("Hạ huyết áp tích cực ở người có và không có bệnh thận mạn: phân tích gộp",
+     "Intensive blood pressure lowering with and without chronic kidney disease: meta-analysis"),
+)
+
 SOURCES = {s["pillar_id"]: s for s in (
-    _source(1, "intensive-bp-ckd-ma", "systematic_review_meta_analysis", "42842238", "10.1001/jamacardio.2026.4445",
-            "Intensive vs Standard Blood Pressure Lowering in People With and Without Chronic Kidney Disease: A Systematic Review and Meta-Analysis",
-            "JAMA Cardiol", "2026-10-07",
-            ("Hạ huyết áp tích cực ở người có và không có bệnh thận mạn: phân tích gộp", "Intensive blood pressure lowering with and without chronic kidney disease: meta-analysis"),
-            quiz=(
-                "We identified [[27]] studies including 88 830 participants.",
-                "Intensive BP lowering reduced the risk of cardiovascular events by [[15%]] per 10-mm Hg lower SBP (relative risk [RR], 0.85; 95% CI, 0.81-0.89), without heterogeneity by CKD status.",
-                "Intensive BP lowering increased risk of 30% or greater and 40% or greater declines by [[42%]] (RR, 1.42; 95% CI, 1.28-1.58) and 47% (RR, 1.47; 95% CI, 1.30-1.66).",
+    _source(1, "va-dod-hypertension-goals", "guideline", None, None,
+            "VA/DoD Clinical Practice Guideline for the Diagnosis and Treatment of Hypertension in Primary Care",
+            "", "2026-10-27",
+            ("Mục tiêu huyết áp theo VA/DoD: đọc riêng tâm thu và tâm trương",
+             "VA/DoD blood pressure goals: reading systolic and diastolic targets separately"),
+            source_url="https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf",
+            issuer="VA/DoD", version="v5.0, 2026", secondary_source=CKD_META_ANALYSIS,
+            guideline_lines=(
+                {"recommendation": 4, "strength": "Strong for", "locator": "p. 33",
+                 "text": "For individuals with hypertension, we recommend treating to a target systolic blood pressure goal of <[[130]] mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences."},
+                {"recommendation": 5, "strength": "Weak for", "locator": "p. 35",
+                 "text": "For individuals ≥[[30]] years old with hypertension, we suggest treating to a target diastolic blood pressure goal of <90mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences. (See Recommendation 6)"},
+                {"recommendation": 6, "strength": "Neither for nor against", "locator": "p. 36",
+                 "text": "For individuals with hypertension, there is insufficient evidence to recommend for or against treating to a target diastolic blood pressure goal of <[[80]] mmHg, versus a target of <90 mmHg."},
             )),
     _source(2, "staree-atorvastatin-older-adults", "landmark_rct", "42670961", "10.1056/NEJMoa2607314",
             "Atorvastatin, Cardiovascular Events, and Disability-free Survival in Older Adults (STAREE)",
