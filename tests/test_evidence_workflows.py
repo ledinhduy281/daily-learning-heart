@@ -117,27 +117,52 @@ class EvidenceWorkflowTests(unittest.TestCase):
         self.assertEqual(generation["env"]["QUIZ_GENERATION_TOKEN_BUDGET"], "80000")
         fake_tools = (
             'date() { printf "%s\\n" "$MOCK_DATE"; }\n'
-            'gh() { printf "%s\\n" "$2" > artifact-query; '
-            'if [[ "$MOCK_COUNT" == error ]]; then return 42; fi; echo "$MOCK_COUNT"; }\n'
+            'gh() { case "$2" in\n'
+            '*/actions/artifacts\\?*) printf "%s\\n" "$2" > artifact-query; '
+            'if [[ "$MOCK_ORIGIN" == lookup-error ]]; then return 42; fi; '
+            'printf "%s" "$MOCK_ARTIFACTS" ;;\n'
+            '*/actions/runs/123) if [[ "$MOCK_ORIGIN" == run-error ]]; then return 42; fi; '
+            'printf "%s" "$MOCK_RUN" ;;\n'
+            '*) return 43 ;;\n'
+            'esac | jq -r "${@: -1}"; }\n'
         )
-        for event, cron, clock, count, ref, eligible in (
-            ("schedule", "17 23 * * *", "0604", "0", "main", False),
-            ("schedule", "29 0 * * *", "0730", "0", "main", False),
-            ("schedule", "47 23 * * *", "0659", "0", "main", True),
-            ("schedule", "47 23 * * *", "0740", "1", "main", False),
-            ("workflow_dispatch", "", "0646", "0", "main", False),
-            ("workflow_dispatch", "", "0647", "0", "main", True),
-            ("workflow_dispatch", "", "0702", "1", "main", False),
-            ("workflow_dispatch", "", "0759", "0", "main", True),
-            ("workflow_dispatch", "", "0800", "0", "main", False),
-            ("workflow_dispatch", "", "0702", "0", "feature", False),
-            ("workflow_dispatch", "", "0702", "error", "main", False),
+        for event, cron, clock, origin, ref, eligible in (
+            ("schedule", "17 23 * * *", "0604", "missing", "main", False),
+            ("schedule", "29 0 * * *", "0730", "missing", "main", False),
+            ("schedule", "47 23 * * *", "0659", "missing", "main", True),
+            ("schedule", "47 23 * * *", "0740", "schedule", "main", False),
+            ("workflow_dispatch", "", "0646", "missing", "main", False),
+            ("workflow_dispatch", "", "0647", "missing", "main", True),
+            ("workflow_dispatch", "", "0702", "workflow_dispatch", "main", False),
+            ("workflow_dispatch", "", "0759", "missing", "main", True),
+            ("workflow_dispatch", "", "0800", "missing", "main", False),
+            ("workflow_dispatch", "", "0702", "missing", "feature", False),
+            ("workflow_dispatch", "", "0702", "lookup-error", "main", False),
+            ("workflow_dispatch", "", "0702", "run-error", "main", False),
+            ("workflow_dispatch", "", "0702", "other-workflow", "main", True),
+            ("workflow_dispatch", "", "0702", "pull_request_target", "main", True),
+            ("workflow_dispatch", "", "0702", "fork", "main", True),
+            ("workflow_dispatch", "", "0702", "other-branch", "main", True),
         ):
-            with self.subTest(event=event, clock=clock, count=count, ref=ref):
+            with self.subTest(event=event, clock=clock, origin=origin, ref=ref):
+                run = {
+                    "id": 123,
+                    "path": ".github/workflows/evidence_pipeline.yml" if origin == "other-workflow"
+                    else ".github/workflows/daily_refresh.yml",
+                    "head_branch": "feature" if origin == "other-branch" else "main",
+                    "event": origin if origin in {"schedule", "workflow_dispatch", "pull_request_target"} else "schedule",
+                    "repository": {"id": 1},
+                    "head_repository": {"id": 2 if origin == "fork" else 1},
+                }
+                artifacts = {"artifacts": [] if origin == "missing" else [{
+                    "expired": False, "workflow_run": {"id": 123, "head_branch": run["head_branch"],
+                                                       "repository_id": 1, "head_repository_id": 2 if origin == "fork" else 1},
+                }]}
                 result = self.bash(fake_tools + gate["run"], REF=f"refs/heads/{ref}", EVENT=event, CRON=cron,
-                                   MOCK_DATE=f"2026-12-01 {clock}", MOCK_COUNT=count,
+                                   MOCK_DATE=f"2026-12-01 {clock}", MOCK_ORIGIN=origin,
+                                   MOCK_ARTIFACTS=json.dumps(artifacts), MOCK_RUN=json.dumps(run),
                                    RUNNER_TEMP=str(self.root), GITHUB_REPOSITORY="test/repo")
-                self.assertEqual(result.returncode, 42 if count == "error" else 0, result.stderr)
+                self.assertEqual(result.returncode, 42 if origin.endswith("-error") else 0, result.stderr)
                 expected = "quiz-generation-2026-12-01"
                 self.assertEqual(self.output.read_text(), f"marker={expected}\n" if eligible else "")
                 if eligible:

@@ -81,12 +81,23 @@ jobs:
             exit 0
           fi
           marker="quiz-generation-${day}"
-          claimed=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${marker}" \
-            --jq '[.artifacts[] | select(.expired == false)] | length')
-          if [[ "$claimed" != 0 ]]; then
-            echo "Lesson refresh only: today's quiz attempt was already reserved."
-            exit 0
-          fi
+          actions_api="repos/${GITHUB_REPOSITORY}/actions"
+          candidates=$(gh api "$actions_api/artifacts?name=$marker" --paginate \
+            --jq '.artifacts[] | select(.expired == false) | .workflow_run |
+                  select(.id != null and .head_branch == "main" and .repository_id != null and
+                         .head_repository_id == .repository_id) | .id' |
+            sort -u)
+          while IFS= read -r run_id; do
+            [[ -n "$run_id" ]] || continue
+            trusted=$(gh api "$actions_api/runs/$run_id" \
+              --jq '.path == ".github/workflows/daily_refresh.yml" and .head_branch == "main" and
+                    .repository.id != null and .head_repository.id == .repository.id and
+                    (.event == "schedule" or .event == "workflow_dispatch")')
+            if [[ "$trusted" == true ]]; then
+              echo "Lesson refresh only: today's quiz attempt was already reserved."
+              exit 0
+            fi
+          done <<< "$candidates"
           printf '%s\n' "$day" > "$RUNNER_TEMP/$marker"
           echo "marker=$marker" >> "$GITHUB_OUTPUT"
         continue-on-error: true
