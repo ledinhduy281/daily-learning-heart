@@ -1,12 +1,13 @@
 const UsagePing = (() => {
-  const endpoint = "";
+  const endpoint = "https://cwaelsjhjortmdkcwuvd.supabase.co/rest/v1/rpc/record_ping";
+  const publishableKey = "sb_publishable_-H9GoQNm4dQrAorrlrIN4w_j-4lsUer";
   const consent = "dlh-usage-consent";
   const identity = "dlh-usage-identity";
   const lastDay = "dlh-usage-last-day";
-  const dateFormat = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Ho_Chi_Minh"});
+  const dateFormat = new Intl.DateTimeFormat("en",{timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit"});
 
-  function create({url = endpoint, storage, online, random, fetcher, now = () => new Date(), locks} = {}) {
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return null;
+  function create({url = endpoint, key = publishableKey, storage, online, random, fetcher, now = () => new Date(), locks} = {}) {
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/rest\/v1\/rpc\/record_ping$/.test(url) || !key) return null;
     let inFlight = false;
     let nextAttempt = 0;
     const enabled = () => {
@@ -16,7 +17,8 @@ const UsagePing = (() => {
     const send = async () => {
       const instant = now();
       if (!enabled() || !online() || instant.getTime() < nextAttempt) return;
-      const date = dateFormat.format(instant);
+      const parts = Object.fromEntries(dateFormat.formatToParts(instant).map(({type,value}) => [type,value]));
+      const date = `${parts.year}-${parts.month}-${parts.day}`;
       if (storage.getItem(lastDay) === date) return;
       let id = storage.getItem(identity);
       if (!/^[0-9a-f]{32}$/.test(id || "")) {
@@ -25,8 +27,9 @@ const UsagePing = (() => {
       }
       nextAttempt = instant.getTime() + 60000;
       const response = await fetcher(url,{
-        method:"POST", headers:{"Content-Type":"text/plain"}, body:JSON.stringify({id,date}),
-        redirect:"follow", credentials:"omit", referrerPolicy:"no-referrer", signal:AbortSignal.timeout(8000)
+        method:"POST", headers:{"Content-Type":"application/json",apikey:key,Authorization:`Bearer ${key}`},
+        body:JSON.stringify({browser_id:id,day:date}),
+        redirect:"error", credentials:"omit", referrerPolicy:"no-referrer", signal:AbortSignal.timeout(8000)
       });
       if (response.ok && (await response.json()).ok === true) storage.setItem(lastDay,date);
     };
