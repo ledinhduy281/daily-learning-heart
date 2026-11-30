@@ -22,6 +22,10 @@ No account is required: progress is stored in a device profile in both modes. Th
 - Use PubMed verification to find indexed publications and identifiers. The in-app educational Q&A can combine bundled evidence with live PubMed and, for relevant drug queries, openFDA. Live lookups require internet access and may be incomplete or unavailable.
 - Use the review quiz to practice reasoning about the selected topic. Check questionable answers against the original sources. See the [AI guide](AGENTS.md#what-uses-ai-today) for optional model use in Q&A and quizzes.
 
+## Anonymous usage measurement
+
+On the official GitHub Pages app, the browser sends a random usage ID and the current Vietnam calendar date to Supabase at most once successfully per day. This is on by default; turn on **Opt out of anonymous usage measurement** in the device profile to stop future pings. The usage ID is separate from profile, chat and sync/recovery IDs. The request does not include account details, patient information or content and does not run in local previews. Supabase uses a public publishable key and accepts the ping without granting access to stored usage data. Usage reporting counts browsers, not people.
+
 ## Apps Script deployment
 
 Optional AI chat uses `backend/apps_script/Chat.gs`; keep `GROQ_API_KEY` in Script Properties only. Chat permits 30 requests per device per Vietnam calendar day, with a global hard ceiling of 100 (the optional `CHAT_DAILY_CAP` property can lower it). The browser derives a chat-only ID as lowercase hex SHA-256 of `dlh-chat-v1:` plus the lowercase persisted device profile UUID; it never sends the raw UUID to chat, since that UUID also serves as the default cloud-sync bearer key. The server accepts only 64 lowercase hex characters and hashes the chat ID again for storage, salted with the existing `PEPPER` property when available. No new script property is required. If Web Crypto hashing is unavailable or fails, or the proxy refuses or fails, the browser keeps the deterministic fallback. Device IDs are client-controlled: this limits ordinary device use, not a determined caller rotating IDs.
