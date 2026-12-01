@@ -743,7 +743,17 @@ const CaseQuiz = (() => {
       const stemWords = claimText(stem)[lang];
       const groups = ckdGroups(stemWords, lang);
       const thresholds = [...new Set(declineThresholds(stem))];
-      const question = stem.split(STUDY_CLAUSE).filter(clause => clause.trim()).at(-1) || '';
+      const stemClauses = stem.split(STUDY_CLAUSE).filter(clause => clause.trim());
+      const question = stemClauses.at(-1) || '';
+      const stemNamesComparison = stemClauses.some(clause => isLaacAnticoagulant(claimText(clause)[lang], lang));
+      for (const clause of stemClauses) {
+        if (isLaacAnticoagulant(claimText(clause)[lang], lang) ||
+            (stemNamesComparison && refersToAnticoagulantComparison(clause, lang))) {
+          for (const figure of effectFigures(withoutVignetteBaseline(clause, lang))) {
+            if (!laacAnticoagulantFigures.has(figure)) found.add(figure + ' not reported for LAAC versus oral anticoagulants');
+          }
+        }
+      }
       const comparison = [stem, correct[lang], item['explanation_' + lang]].some(field =>
         isLaacAnticoagulant(claimText(field)[lang], lang)) &&
         [question, correct[lang], item['explanation_' + lang]].some(field => refersToAnticoagulantComparison(field, lang));

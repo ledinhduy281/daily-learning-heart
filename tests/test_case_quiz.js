@@ -136,6 +136,24 @@ const shorthandArm = {...wrongArm, explanation_en: directArm.explanation_en, exp
 assert.equal(dec01Verdict(shorthandArm), "effects", "the anticoagulant refers back to the named drug class");
 assert.equal(CaseQuiz.rejectReason({...directArm, stem_en: shorthandArm.stem_en, stem_vi: shorthandArm.stem_vi},
   {...dec01Ground, excerpts: directArm.quotes}), "", "a directly cited comparison also supports the shorthand");
+const interpretArm = {...wrongArm,
+  stem_en: "A patient with atrial fibrillation is considering LAAC. For LAAC versus a novel oral anticoagulant, the study reported an adjusted HR of 0.98 for the primary efficacy outcome. Which outcome did the study measure?",
+  stem_vi: "Bệnh nhân rung nhĩ đang cân nhắc LAAC. Khi so sánh LAAC với thuốc kháng đông mới, nghiên cứu ghi nhận HR hiệu chỉnh 0,98 cho tiêu chí hiệu quả chính. Nghiên cứu đã đo tiêu chí nào?",
+  options: [
+    {en: "The primary efficacy outcome", vi: "Tiêu chí hiệu quả chính"},
+    {en: "Quality of life", vi: "Chất lượng cuộc sống"},
+    {en: "Treatment satisfaction", vi: "Mức độ hài lòng khi điều trị"},
+    {en: "Baseline functional status", vi: "Tình trạng chức năng ban đầu"},
+  ],
+  explanation_en: "This was the study's primary efficacy outcome.",
+  explanation_vi: "Đây là tiêu chí hiệu quả chính của nghiên cứu.",
+};
+assert.equal(dec01Verdict(interpretArm), "effects", "the stem's estimate needs the named comparison even with a qualitative key");
+assert.equal(CaseQuiz.rejectReason({...interpretArm, quotes: directArm.quotes}, {...dec01Ground, excerpts: directArm.quotes}), "");
+assert.equal(dec01Verdict({...interpretArm,
+  stem_en: interpretArm.stem_en.replace("a novel oral anticoagulant", "contemporary medical therapy"),
+  stem_vi: interpretArm.stem_vi.replace("thuốc kháng đông mới", "điều trị nội khoa hiện đại"),
+}), "", "the pooled estimate can still be stated for the pooled comparison");
 assert.equal(dec01Verdict(nullClaim), "claims");
 assert.equal(dec01Verdict({...nullClaim, explanation_en: directArm.explanation_en, explanation_vi: directArm.explanation_vi}), "");
 for (const [explanation_en, explanation_vi] of [
