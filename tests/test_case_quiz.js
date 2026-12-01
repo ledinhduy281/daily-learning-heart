@@ -136,6 +136,18 @@ const shorthandArm = {...wrongArm, explanation_en: directArm.explanation_en, exp
 assert.equal(dec01Verdict(shorthandArm), "effects", "the anticoagulant refers back to the named drug class");
 assert.equal(CaseQuiz.rejectReason({...directArm, stem_en: shorthandArm.stem_en, stem_vi: shorthandArm.stem_vi},
   {...dec01Ground, excerpts: directArm.quotes}), "", "a directly cited comparison also supports the shorthand");
+const namedComparison = "The trial compared LAAC with a novel oral anticoagulant.";
+const followingEstimate = "The primary efficacy outcome had an adjusted HR of 0.98.";
+const checkArmQuotes = (first, second = wrongArm.quotes[1]) => {
+  const quotes = [first, second];
+  return CaseQuiz.rejectReason({...shorthandArm, quotes}, {...dec01Ground, excerpts: quotes});
+};
+assert.equal(checkArmQuotes(namedComparison + " " + followingEstimate), "", "the next sentence can report the named comparison's estimate");
+assert.equal(checkArmQuotes(namedComparison, wrongArm.quotes[0]), "effects", "comparison context cannot cross excerpts");
+assert.equal(checkArmQuotes(namedComparison + " In the pooled analysis, the primary efficacy outcome had an adjusted HR of 0.98."),
+  "effects", "a pooled result does not inherit the DOAC comparator");
+assert.equal(checkArmQuotes(namedComparison + " For LAAC versus contemporary medical therapy, the primary efficacy outcome had an adjusted HR of 0.98."),
+  "effects", "a new comparison overrides the preceding one");
 const interpretArm = {...wrongArm,
   stem_en: "A patient with atrial fibrillation is considering LAAC. For LAAC versus a novel oral anticoagulant, the study reported an adjusted HR of 0.98 for the primary efficacy outcome. Which outcome did the study measure?",
   stem_vi: "Bệnh nhân rung nhĩ đang cân nhắc LAAC. Khi so sánh LAAC với thuốc kháng đông mới, nghiên cứu ghi nhận HR hiệu chỉnh 0,98 cho tiêu chí hiệu quả chính. Nghiên cứu đã đo tiêu chí nào?",

@@ -729,6 +729,15 @@ const CaseQuiz = (() => {
     }
   }
 
+  const POOLED_CONTROL = wholeWords('pooled|overall|all (?:controls?|control subjects?|control patients?|control participants?)|(?:contemporary |standard |usual )?medical therapy');
+  function laacAnticoagulantEffects(excerpt) {
+    const clauses = excerpt.split(STUDY_CLAUSE).filter(clause => clause.trim());
+    const words = clauses.map(clause => claimText(clause).en);
+    const direct = words.map(clause => isLaacAnticoagulant(clause, 'en') && !POOLED_CONTROL.test(clause));
+    return clauses.flatMap((clause, i) => direct[i] ||
+      (direct[i - 1] && !POOLED_CONTROL.test(words[i]) && !COMPARED.en.test(words[i])) ? effectFigures(clause) : []);
+  }
+
   function unsupportedCaseEffects(item) {
     const excerpts = citedExcerpts(item);
     const evidence = excerpts.map(text => {
@@ -746,8 +755,7 @@ const CaseQuiz = (() => {
     const citedEgfr = evidence.some(e => CLAIM_LANGUAGES.some(lang => matchesClaim(egfr, e.quote, lang)));
     const correct = item.options[KEYS.indexOf(item.answer)];
     const found = new Set();
-    const laacAnticoagulantFigures = new Set(excerpts.flatMap(text => text.split(STUDY_CLAUSE)
-      .filter(clause => isLaacAnticoagulant(claimText(clause).en, 'en')).flatMap(clause => effectFigures(clause))));
+    const laacAnticoagulantFigures = new Set(excerpts.flatMap(laacAnticoagulantEffects));
     for (const lang of CLAIM_LANGUAGES) {
       const stem = item['stem_' + lang];
       const stemWords = claimText(stem)[lang];
