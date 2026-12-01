@@ -132,6 +132,10 @@ const directArm = {...wrongArm, quotes: [direct, wrongArm.quotes[1]],
   explanation_vi: "Tiêu chí hiệu quả chính được báo cáo với HR hiệu chỉnh 0,98.",
 };
 assert.equal(CaseQuiz.rejectReason(directArm, {...dec01Ground, excerpts: directArm.quotes}), "");
+const shorthandArm = {...wrongArm, explanation_en: directArm.explanation_en, explanation_vi: directArm.explanation_vi};
+assert.equal(dec01Verdict(shorthandArm), "effects", "the anticoagulant refers back to the named drug class");
+assert.equal(CaseQuiz.rejectReason({...directArm, stem_en: shorthandArm.stem_en, stem_vi: shorthandArm.stem_vi},
+  {...dec01Ground, excerpts: directArm.quotes}), "", "a directly cited comparison also supports the shorthand");
 assert.equal(dec01Verdict(nullClaim), "claims");
 assert.equal(dec01Verdict({...nullClaim, explanation_en: directArm.explanation_en, explanation_vi: directArm.explanation_vi}), "");
 for (const [explanation_en, explanation_vi] of [

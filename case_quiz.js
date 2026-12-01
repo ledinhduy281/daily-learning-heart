@@ -146,12 +146,22 @@ const CaseQuiz = (() => {
     en: wholeWords('(?:novel|new|non vitamin k antagonist) oral anticoagulants?|noacs?'),
     vi: wholeWords('(?:thuoc )?(?:chong|khang) dong (?:(?:duong )?uong )?(?:moi|the he moi)|noacs?'),
   };
+  const ANTICOAGULANT_REFERENCE = {
+    en: wholeWords('(?:the|that|this) (?:oral )?anticoagulant(?: arm| group)?'),
+    vi: wholeWords('(?:thuoc|nhom (?:dung )?thuoc) (?:chong|khang) dong'),
+  };
   const COMPARED = {
     en: wholeWords('compar(?:e|ed|es|ing|ison)|versus|vs|against|relative to|over|between'),
     vi: wholeWords('so sanh|so voi|doi chieu|giua|voi nhom'),
   };
-  const isLaacAnticoagulant = (words, lang) => LAAC[lang].test(words) && COMPARED[lang].test(words) &&
-    (DOAC[lang].test(words) || ORAL_ANTICOAGULANT[lang].test(words));
+  const namesOralAnticoagulant = (words, lang) => DOAC[lang].test(words) || ORAL_ANTICOAGULANT[lang].test(words);
+  const isLaacAnticoagulant = (words, lang) =>
+    LAAC[lang].test(words) && COMPARED[lang].test(words) && namesOralAnticoagulant(words, lang);
+  const refersToAnticoagulantComparison = (text, lang) => {
+    const words = claimText(text)[lang];
+    return (namesOralAnticoagulant(words, lang) || ANTICOAGULANT_REFERENCE[lang].test(words)) &&
+      (COMPARED[lang].test(words) || RESULT_STATEMENT.test(text));
+  };
   const STENT_THROMBOSIS = {
     en: wholeWords('stent thrombosis'),
     vi: wholeWords('huyet khoi (?:trong |o |tai )?stent'),
@@ -736,11 +746,7 @@ const CaseQuiz = (() => {
       const question = stem.split(STUDY_CLAUSE).filter(clause => clause.trim()).at(-1) || '';
       const comparison = [stem, correct[lang], item['explanation_' + lang]].some(field =>
         isLaacAnticoagulant(claimText(field)[lang], lang)) &&
-        [question, correct[lang], item['explanation_' + lang]].some(field => {
-          const words = claimText(field)[lang];
-          return (DOAC[lang].test(words) || ORAL_ANTICOAGULANT[lang].test(words)) &&
-            (COMPARED[lang].test(words) || RESULT_STATEMENT.test(field));
-        });
+        [question, correct[lang], item['explanation_' + lang]].some(field => refersToAnticoagulantComparison(field, lang));
       if (comparison) {
         const estimates = new Set([correct[lang], item['explanation_' + lang]].flatMap(text => effectFigures(text)));
         const keyNumbers = optionFigures(correct[lang]);
