@@ -370,7 +370,7 @@ const CaseQuiz = (() => {
   }
 
   const PERCENT = /(\d+(?:[.,]\d+)?)\s*(%|percentage points?|điểm phần trăm|phần trăm)/giu;
-  const RATIO = /\b(relative risk|risk ratio|hazard ratio|odds ratio|rr|hr|or)(?:\s*\[(?:rr|hr|or)\])?\s*[:=,]?\s*(\d+(?:[.,]\d+)?)/gi;
+  const RATIO = /\b(relative risk|risk ratio|hazard ratio|odds ratio|rr|hr|or)(?:\s*\[(?:rr|hr|or)\])?(?:\s+(?:of|was|is|là)\s+|\s*[:=,]?\s*)(\d+(?:[.,]\d+)?)/gi;
   const RATIO_KIND = {'relative risk': 'rr', 'risk ratio': 'rr', 'hazard ratio': 'hr', 'odds ratio': 'or'};
   function effectFigures(value, includePercent = true) {
     return [
