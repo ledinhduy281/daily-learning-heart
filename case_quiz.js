@@ -242,6 +242,16 @@ const CaseQuiz = (() => {
     en: wholeWords('(?:no|without) heterogeneity by ckd status'),
     vi: wholeWords('khac biet ve do dong nhat (?:heterogeneity )?theo tinh trang ckd'),
   };
+  const NULL_RESULT_DISCLAIMER = {
+    en: /(?:^| )(?:not|cannot|can not|do not|does not|did not|could not|rather than) (?:by itself )?(?:establish|prove|demonstrate|show|conclude|infer|mean|imply|support)(?: that)?(?: there (?:is|was|were))?(?: the)?$/,
+    vi: /(?:^| )(?:khong (?:the )?|chua (?:the )?)(?:chung minh|chung to|cho thay|ket luan|suy ra|ham y|co nghia)(?: rang| la)?(?: cac)?$/,
+  };
+  function assertsNullResult(words, lang, pattern) {
+    return [...words.matchAll(new RegExp(pattern.source, 'g'))].some(match => {
+      const start = match.index + match[0].length - match[1].length;
+      return !NULL_RESULT_DISCLAIMER[lang].test(words.slice(0, start).trimEnd());
+    });
+  }
   function unsupportedNullResult(item, key, evidence) {
     const cited = citedExcerpts(item).flatMap(quote => quote.split(SIGNIFICANCE_CLAUSE)).map(claimText);
     const ckdCited = cited.some(q => CKD_HETEROGENEITY.en.test(q.en));
@@ -251,8 +261,8 @@ const CaseQuiz = (() => {
       return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).map(claimText).some(words => {
         const named = significanceEndpoints(words, lang);
         const endpoints = named.size ? named : context;
-        return NULL_RESULT[lang].some((pattern, index) => pattern.test(words[lang]) &&
-          !cited.some(q => NULL_RESULT.en[index].test(q.en) &&
+        return NULL_RESULT[lang].some((pattern, index) => assertsNullResult(words[lang], lang, pattern) &&
+          !cited.some(q => assertsNullResult(q.en, 'en', NULL_RESULT.en[index]) &&
             sameSet(significanceEndpoints(q, 'en'), endpoints || new Set())) &&
           !(index === 0 && ckdCited && (CKD_HETEROGENEITY[lang].test(words[lang]) ||
             (!named.size && CKD_HETEROGENEITY[lang].test(claimText(field[lang])[lang])))));

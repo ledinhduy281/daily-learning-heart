@@ -156,6 +156,14 @@ assert.equal(dec01Verdict({...interpretArm,
 }), "", "the pooled estimate can still be stated for the pooled comparison");
 assert.equal(dec01Verdict(nullClaim), "claims");
 assert.equal(dec01Verdict({...nullClaim, explanation_en: directArm.explanation_en, explanation_vi: directArm.explanation_vi}), "");
+const equivalenceCaveat = {...nullClaim,
+  explanation_en: "The adjusted HR was 0.98. This does not establish equivalent outcomes.",
+  explanation_vi: "HR hiệu chỉnh là 0,98. Kết quả này không chứng minh rằng kết cục tương đương.",
+};
+assert.equal(dec01Verdict(equivalenceCaveat), "", "a caveat does not assert equivalence");
+assert.equal(dec01Verdict({...equivalenceCaveat, explanation_en: equivalenceCaveat.explanation_en + " The outcomes were equivalent."}),
+  "claims", "an assertion in the same explanation still needs evidence");
+assert.equal(dec01Verdict({...equivalenceCaveat, explanation_vi: "Kết cục tương đương."}), "claims");
 for (const [explanation_en, explanation_vi] of [
   ["There was no difference in the primary efficacy outcome.", "Không có khác biệt về tiêu chí hiệu quả chính."],
   ["LAAC had no clear benefit for the primary efficacy outcome.", "LAAC không giảm nguy cơ xảy ra tiêu chí hiệu quả chính."],
@@ -168,6 +176,10 @@ const reportedNull = {...corrected[0], quotes: [explicitNull, corrected[0].quote
   explanation_vi: "Không có khác biệt về tiêu chí hiệu quả chính.",
 };
 assert.equal(CaseQuiz.rejectReason(reportedNull, {...dec01Ground, excerpts: reportedNull.quotes}), "");
+const caveatedSource = corrected[0].quotes[0] + " This does not establish that there was no difference in the primary efficacy outcome.";
+const caveatedQuotes = [caveatedSource, corrected[0].quotes[1]];
+assert.equal(CaseQuiz.rejectReason({...reportedNull, quotes: caveatedQuotes}, {...dec01Ground, excerpts: caveatedQuotes}), "claims",
+  "a source caveat does not ground an affirmative null conclusion");
 assert.equal(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: corrected.slice(0, 3)}), null,
   "changing only the vignette does not create another question about the same cited estimate");
 assert.ok(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: [corrected[0], corrected[1], pooled]}),
