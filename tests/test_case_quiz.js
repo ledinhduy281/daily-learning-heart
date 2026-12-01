@@ -101,6 +101,57 @@ assert.equal(afVerdict({...translated, explanation_en: translated.explanation_en
 assert.equal(afVerdict({...translated, stem_en: "His risk factors include atrial fibrillation; he undergoes PCI with a DOAC plus a P2Y12 inhibitor. Which increased risk did the study report in the treatment group?"}), "");
 assert.equal(afVerdict({...translated, stem_en: "How many patients were enrolled in the trial's DOAC group after undergoing PCI?"}), "application");
 console.log("November 29 regressions: six withdrawn cases rejected; corrected group results accepted: OK");
+
+const dec01Sets = require("./fixtures/dec01_published_quiz_sets.json");
+const dec01Lesson = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-01-p6-focused");
+const dec01Ground = CaseQuiz.grounding(dec01Lesson);
+const [[wrongEar, wrongLobe, wrongAccessory], [wrongDefect, wrongArm, nullClaim]] = dec01Sets.map(set => set.items);
+const dec01Verdict = item => CaseQuiz.rejectReason(item, dec01Ground);
+for (const set of dec01Sets) assert.equal(CaseQuiz.validateCaseSet(dec01Lesson, set), null, set.set_id);
+const anatomical = (item, incorrect, correct) => ({...item, stem_vi: item.stem_vi.replace(incorrect, correct)});
+const corrected = [
+  anatomical(wrongEar, "mỏm tai trái", "tiểu nhĩ trái"),
+  anatomical(wrongLobe, "thùy trái", "tiểu nhĩ trái"),
+  anatomical(wrongAccessory, "khối phụ trái", "tiểu nhĩ trái"),
+  anatomical(wrongDefect, "khuyết trái nhĩ", "tiểu nhĩ trái"),
+];
+for (const item of [wrongEar, wrongLobe, wrongAccessory, wrongDefect]) assert.equal(dec01Verdict(item), "endpoint");
+for (const item of corrected) assert.equal(dec01Verdict(item), "", "source-valid key and invented wrong distractors still pass");
+assert.equal(dec01Verdict({...corrected[0], stem_vi: corrected[0].stem_vi.replace("tiểu nhĩ trái", "một phần khác")}), "endpoint");
+assert.equal(dec01Verdict(wrongArm), "effects");
+const pooled = {...wrongArm,
+  stem_en: wrongArm.stem_en.replace("a novel oral anticoagulant", "contemporary medical therapy").replace("the anticoagulant", "control"),
+  stem_vi: wrongArm.stem_vi.replace("thuốc kháng đông mới", "điều trị nội khoa hiện đại").replace("thuốc kháng đông", "nhóm chứng"),
+  explanation_en: "The pooled comparison showed an adjusted HR of 0.98 for the primary efficacy outcome.",
+  explanation_vi: "So sánh gộp ghi nhận HR hiệu chỉnh 0,98 cho tiêu chí hiệu quả chính.",
+};
+assert.equal(dec01Verdict(pooled), "");
+const direct = "For LAAC versus a novel oral anticoagulant, the primary efficacy outcome was reported (adjusted HR: 0.98).";
+const directArm = {...wrongArm, quotes: [direct, wrongArm.quotes[1]],
+  explanation_en: "The primary efficacy outcome was reported with an adjusted HR of 0.98.",
+  explanation_vi: "Tiêu chí hiệu quả chính được báo cáo với HR hiệu chỉnh 0,98.",
+};
+assert.equal(CaseQuiz.rejectReason(directArm, {...dec01Ground, excerpts: directArm.quotes}), "");
+assert.equal(dec01Verdict(nullClaim), "claims");
+assert.equal(dec01Verdict({...nullClaim, explanation_en: directArm.explanation_en, explanation_vi: directArm.explanation_vi}), "");
+for (const [explanation_en, explanation_vi] of [
+  ["There was no difference in the primary efficacy outcome.", "Không có khác biệt về tiêu chí hiệu quả chính."],
+  ["LAAC had no clear benefit for the primary efficacy outcome.", "LAAC không giảm nguy cơ xảy ra tiêu chí hiệu quả chính."],
+]) {
+  assert.equal(dec01Verdict({...corrected[0], explanation_en, explanation_vi}), "claims");
+}
+const explicitNull = corrected[0].quotes[0] + " The primary efficacy outcome showed no difference between the groups.";
+const reportedNull = {...corrected[0], quotes: [explicitNull, corrected[0].quotes[1]],
+  explanation_en: "There was no difference in the primary efficacy outcome.",
+  explanation_vi: "Không có khác biệt về tiêu chí hiệu quả chính.",
+};
+assert.equal(CaseQuiz.rejectReason(reportedNull, {...dec01Ground, excerpts: reportedNull.quotes}), "");
+assert.equal(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: corrected.slice(0, 3)}), null,
+  "changing only the vignette does not create another question about the same cited estimate");
+assert.ok(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: [corrected[0], corrected[1], pooled]}),
+  "another question on the same excerpt can test a different reported quantity");
+console.log("December 1 regressions: LAAC anatomy, pooled comparator, null claims and repeated estimate questions: OK");
+
 const theory = {type: "theory", pmid, quote, answer: "B",
   stem_vi: "Trong STAREE, hazard ratio của biến cố tim mạch chính với atorvastatin là bao nhiêu?",
   stem_en: "In STAREE, what was the hazard ratio for a primary cardiovascular event with atorvastatin?",
@@ -371,7 +422,9 @@ const eventLesson = {quiz_mode: "source_excerpt", primary_source: {pmid: liveCas
 const otherItems = ["ii", "iii"].map(i => ({...grounded, stem_vi: grounded.stem_vi + ` (Tình huống ${i})`,
   stem_en: grounded.stem_en + ` (Vignette ${i})`}));
 const eventSet = {version: CaseQuiz.CASE_SET_VERSION, set_id: "2026-11-26-grounding-regression"};
-assert.ok(CaseQuiz.validateCaseSet(eventLesson, {...eventSet, items: [grounded, ...otherItems]}));
+assert.ok([grounded, ...otherItems].every(item => CaseQuiz.validItem(item, eventGround)));
+assert.equal(CaseQuiz.validateCaseSet(eventLesson, {...eventSet, items: [grounded, ...otherItems]}), null,
+  "numbered versions of the same otherwise grounded case are duplicates");
 assert.equal(CaseQuiz.validateCaseSet(eventLesson, {...eventSet, items: [liveCase, ...otherItems]}), null,
   "the browser cannot attach the already published pack with the bad case");
 console.log("Bilingual clinical claims: exact live mortality mismatch, unsupported populations and qualifiers rejected: OK");

@@ -1,0 +1,208 @@
+[
+ {
+  "version": 3,
+  "set_id": "2026-12-01-cases-6f66f72dbaa9",
+  "model": "openai/gpt-oss-120b",
+  "items": [
+   {
+    "type": "case",
+    "pmid": "43018508",
+    "quotes": [
+     "The primary efficacy outcome occurred in 142 LAAC participants (21.9%) and 133 control subjects (20.7%) (adjusted HR: 0.98; 95% CI: 0.77-1.24; P = 0.842).",
+     "Bibliographic databases and trial registries through August 5, 2026, were searched for randomized trials comparing percutaneous LAAC with contemporary medical therapy in populations with a trial-level mean CHA2DS2-VASc score ≥4."
+    ],
+    "answer": "A",
+    "stem_vi": "Một bệnh nhân nam 78 tuổi có rung nhĩ và điểm CHA₂DS₂‑VASc là 5 được ghi danh vào một thử nghiệm so sánh đóng kín mỏm tai trái (LAAC) qua da với liệu pháp y tế hiện đại. Nghiên cứu báo cáo gì về kết quả hiệu quả chính khi so sánh LAAC với nhóm kiểm soát?",
+    "stem_en": "A 78‑year‑old man with atrial fibrillation and a CHA₂DS₂‑VASc score of 5 is enrolled in a trial comparing percutaneous left atrial appendage closure (LAAC) with contemporary medical therapy. What did the study report for the primary efficacy outcome comparing LAAC to control?",
+    "explanation_vi": "Phân tích tổng hợp cho thấy kết quả hiệu quả chính xảy ra ở 21,9% người được LAAC và 20,7% người kiểm soát, cho ra HR điều chỉnh 0,98 (khoảng tin cậy 95% 0,77‑1,24; P = 0,842).",
+    "explanation_en": "The meta‑analysis reported that the primary efficacy outcome occurred in 21.9% of LAAC participants and 20.7% of controls, yielding an adjusted hazard ratio of 0.98 (95% CI 0.77‑1.24; P = 0.842).",
+    "options": [
+     {
+      "vi": "HR điều chỉnh: 0.98",
+      "en": "adjusted HR: 0.98"
+     },
+     {
+      "vi": "HR điều chỉnh: 1.00",
+      "en": "adjusted HR: 1.00"
+     },
+     {
+      "vi": "HR điều chỉnh: 0.80",
+      "en": "adjusted HR: 0.80"
+     },
+     {
+      "vi": "HR điều chỉnh: 1.20",
+      "en": "adjusted HR: 1.20"
+     }
+    ],
+    "ai_generated": true
+   },
+   {
+    "type": "case",
+    "pmid": "43018508",
+    "quotes": [
+     "The primary efficacy outcome occurred in 142 LAAC participants (21.9%) and 133 control subjects (20.7%) (adjusted HR: 0.98; 95% CI: 0.77-1.24; P = 0.842).",
+     "Bibliographic databases and trial registries through August 5, 2026, were searched for randomized trials comparing percutaneous LAAC with contemporary medical therapy in populations with a trial-level mean CHA2DS2-VASc score ≥4."
+    ],
+    "answer": "A",
+    "stem_vi": "Một phụ nữ 70 tuổi có rung tim nhĩ và điểm CHA₂DS₂‑VASc = 4 được đưa vào một thử nghiệm so sánh đóng thùy trái qua da (LAAC) với điều trị y tế hiện đại. Theo siêu phân tích dữ liệu cá nhân, tỷ lệ xảy ra kết quả hiệu quả chính so với nhóm kiểm soát như thế nào?",
+    "stem_en": "A 70‑year‑old woman with atrial fibrillation and a CHA₂DS₂‑VASc score of 4 is enrolled in a trial comparing percutaneous left atrial appendage closure (LAAC) to contemporary medical therapy. According to the individual participant data meta‑analysis, how did the incidence of the primary efficacy outcome compare between the LAAC and control groups?",
+    "explanation_vi": "Kết quả hiệu quả chính xảy ra ở 21,9% người được chỉ định LAAC và 20,7% người trong nhóm kiểm soát, theo báo cáo của siêu phân tích.",
+    "explanation_en": "The primary efficacy outcome occurred in 21.9% of participants assigned to LAAC and 20.7% of those assigned to control, as reported in the meta‑analysis.",
+    "options": [
+     {
+      "vi": "21,9% ở nhóm LAAC so với 20,7% ở nhóm kiểm soát",
+      "en": "21.9% in LAAC vs 20.7% in control"
+     },
+     {
+      "vi": "18,5% ở nhóm LAAC so với 22,0% ở nhóm kiểm soát",
+      "en": "18.5% in LAAC vs 22.0% in control"
+     },
+     {
+      "vi": "24,3% ở nhóm LAAC so với 19,1% ở nhóm kiểm soát",
+      "en": "24.3% in LAAC vs 19.1% in control"
+     },
+     {
+      "vi": "20,0% ở nhóm LAAC so với 20,0% ở nhóm kiểm soát",
+      "en": "20.0% in LAAC vs 20.0% in control"
+     }
+    ],
+    "ai_generated": true
+   },
+   {
+    "type": "case",
+    "pmid": "43018508",
+    "quotes": [
+     "The primary efficacy outcome occurred in 142 LAAC participants (21.9%) and 133 control subjects (20.7%) (adjusted HR: 0.98; 95% CI: 0.77-1.24; P = 0.842).",
+     "Bibliographic databases and trial registries through August 5, 2026, were searched for randomized trials comparing percutaneous LAAC with contemporary medical therapy in populations with a trial-level mean CHA2DS2-VASc score ≥4."
+    ],
+    "answer": "A",
+    "stem_vi": "Bệnh nhân 75 tuổi có rung nhĩ và điểm CHA₂DS₂‑VASc là 5 đang được cân nhắc thực hiện đóng khối phụ trái qua da (LAAC) so với liệu pháp y học hiện đại. Theo phân tích meta, nghiên cứu báo cáo gì về kết quả hiệu quả chính khi so sánh LAAC với nhóm kiểm soát?",
+    "stem_en": "A 75‑year‑old patient with atrial fibrillation and a CHA₂DS₂‑VASc score of 5 is being considered for percutaneous left atrial appendage closure (LAAC) versus contemporary medical therapy. According to the meta‑analysis, what did the study report for the primary efficacy outcome comparing LAAC with control?",
+    "explanation_vi": "Phân tích meta cho thấy kết quả hiệu quả chính xảy ra ở 21,9% người LAAC và 20,7% nhóm kiểm soát, đưa ra HR điều chỉnh 0,98 (trích đoạn 3).",
+    "explanation_en": "The meta‑analysis reported that the primary efficacy outcome occurred in 21.9% of LAAC participants and 20.7% of controls, yielding an adjusted hazard ratio of 0.98 (excerpt 3).",
+    "options": [
+     {
+      "vi": "HR điều chỉnh 0.98",
+      "en": "adjusted HR 0.98"
+     },
+     {
+      "vi": "HR điều chỉnh 1.00",
+      "en": "adjusted HR 1.00"
+     },
+     {
+      "vi": "HR điều chỉnh 0.80",
+      "en": "adjusted HR 0.80"
+     },
+     {
+      "vi": "HR điều chỉnh 1.20",
+      "en": "adjusted HR 1.20"
+     }
+    ],
+    "ai_generated": true
+   }
+  ]
+ },
+ {
+  "version": 3,
+  "set_id": "2026-12-01-cases-374d8a098978",
+  "model": "openai/gpt-oss-120b",
+  "items": [
+   {
+    "type": "case",
+    "pmid": "43018508",
+    "quotes": [
+     "The primary efficacy outcome occurred in 142 LAAC participants (21.9%) and 133 control subjects (20.7%) (adjusted HR: 0.98; 95% CI: 0.77-1.24; P = 0.842).",
+     "Bibliographic databases and trial registries through August 5, 2026, were searched for randomized trials comparing percutaneous LAAC with contemporary medical therapy in populations with a trial-level mean CHA2DS2-VASc score ≥4."
+    ],
+    "answer": "A",
+    "stem_vi": "Bệnh nhân nữ 76 tuổi có rung nhĩ và điểm CHA₂DS₂‑VASc = 5, đồng thời có nguy cơ chảy máu cao, đang được cân nhắc thực hiện đóng khuyết trái nhĩ (LAAC) so với liệu pháp y tế hiện đại. Theo phân tích meta, nghiên cứu báo cáo gì về kết quả hiệu quả chính khi so sánh LAAC với nhóm kiểm soát?",
+    "stem_en": "A 76‑year‑old woman with atrial fibrillation and a CHA₂DS₂‑VASc score of 5, who also has a high bleeding risk, is being considered for percutaneous left atrial appendage closure (LAAC) versus contemporary medical therapy. Based on the meta‑analysis, what did the study report for the primary efficacy outcome comparing LAAC to control?",
+    "explanation_vi": "Phân tích meta cho thấy kết quả hiệu quả chính xảy ra ở 21,9% người được LAAC và 20,7% nhóm kiểm soát, cho ra HR điều chỉnh 0,98 (CI 95% 0,77‑1,24; P = 0,842). Đây là ước lượng được trích dẫn trong đoạn [3].",
+    "explanation_en": "The meta‑analysis reported that the primary efficacy outcome occurred in 21.9% of LAAC participants and 20.7% of controls, yielding an adjusted hazard ratio of 0.98 (95% CI 0.77‑1.24; P = 0.842). This is the estimate directly cited in excerpt [3].",
+    "options": [
+     {
+      "vi": "HR điều chỉnh: 0.98",
+      "en": "adjusted HR: 0.98"
+     },
+     {
+      "vi": "HR điều chỉnh: 1.00",
+      "en": "adjusted HR: 1.00"
+     },
+     {
+      "vi": "HR điều chỉnh: 0.75",
+      "en": "adjusted HR: 0.75"
+     },
+     {
+      "vi": "HR điều chỉnh: 1.20",
+      "en": "adjusted HR: 1.20"
+     }
+    ],
+    "ai_generated": true
+   },
+   {
+    "type": "case",
+    "pmid": "43018508",
+    "quotes": [
+     "The primary efficacy outcome occurred in 142 LAAC participants (21.9%) and 133 control subjects (20.7%) (adjusted HR: 0.98; 95% CI: 0.77-1.24; P = 0.842).",
+     "Bibliographic databases and trial registries through August 5, 2026, were searched for randomized trials comparing percutaneous LAAC with contemporary medical therapy in populations with a trial-level mean CHA2DS2-VASc score ≥4."
+    ],
+    "answer": "A",
+    "stem_vi": "Bệnh nhân 70 tuổi, nữ, có rung tim nhĩ và CHA₂DS₂-VASc = 4, đang được giới thiệu vào một thử nghiệm so sánh LAAC và thuốc kháng đông mới. Theo phân tích dữ liệu cá nhân, hiệu quả chính của LAAC so với thuốc kháng đông được biểu thị như thế nào?",
+    "stem_en": "A 70‑year‑old woman with atrial fibrillation and CHA₂DS₂-VASc = 4 is enrolled in a trial comparing LAAC with a novel oral anticoagulant. How did the individual‑participant meta‑analysis report the primary efficacy result for LAAC versus the anticoagulant?",
+    "explanation_vi": "Kết quả chính được báo cáo với HR điều chỉnh 0.98, cho thấy không có lợi ích rõ rệt của LAAC so với thuốc kháng đông mới.",
+    "explanation_en": "The primary efficacy outcome was reported with an adjusted HR of 0.98, indicating no clear benefit of LAAC over the novel anticoagulant.",
+    "options": [
+     {
+      "vi": "HR điều chỉnh 0.98",
+      "en": "adjusted HR 0.98"
+     },
+     {
+      "vi": "HR điều chỉnh 1.05",
+      "en": "adjusted HR 1.05"
+     },
+     {
+      "vi": "HR điều chỉnh 0.60",
+      "en": "adjusted HR 0.60"
+     },
+     {
+      "vi": "Không có sự khác biệt thống kê",
+      "en": "No statistical difference"
+     }
+    ],
+    "ai_generated": true
+   },
+   {
+    "type": "case",
+    "pmid": "43018508",
+    "quotes": [
+     "The primary efficacy outcome occurred in 142 LAAC participants (21.9%) and 133 control subjects (20.7%) (adjusted HR: 0.98; 95% CI: 0.77-1.24; P = 0.842).",
+     "Bibliographic databases and trial registries through August 5, 2026, were searched for randomized trials comparing percutaneous LAAC with contemporary medical therapy in populations with a trial-level mean CHA2DS2-VASc score ≥4."
+    ],
+    "answer": "A",
+    "stem_vi": "Bệnh nhân 75 tuổi, nam, có rung tim nhĩ và CHA₂DS₂-VASc = 5, đang cân nhắc LAAC trong bối cảnh nguy cơ chảy máu cao. Theo nghiên cứu, HR điều chỉnh cho kết quả hiệu quả chính khi so sánh LAAC với điều trị y tế là gì?",
+    "stem_en": "A 75‑year‑old man with atrial fibrillation and CHA₂DS₂-VASc = 5, at high bleeding risk, is being considered for LAAC. What adjusted HR did the study report for the primary efficacy outcome when comparing LAAC to medical therapy?",
+    "explanation_vi": "Phân tích cho thấy HR điều chỉnh 0.98 cho kết quả hiệu quả chính, nghĩa là LAAC không giảm nguy cơ so với điều trị y tế trong nhóm này.",
+    "explanation_en": "The analysis showed an adjusted HR of 0.98 for the primary efficacy outcome, meaning LAAC did not lower risk compared with medical therapy in this group.",
+    "options": [
+     {
+      "vi": "HR điều chỉnh 0.98",
+      "en": "adjusted HR 0.98"
+     },
+     {
+      "vi": "HR điều chỉnh 1.30",
+      "en": "adjusted HR 1.30"
+     },
+     {
+      "vi": "HR điều chỉnh 0.85",
+      "en": "adjusted HR 0.85"
+     },
+     {
+      "vi": "Không có sự khác biệt đáng kể về kết quả",
+      "en": "No significant difference in outcome"
+     }
+    ],
+    "ai_generated": true
+   }
+  ]
+ }
+]

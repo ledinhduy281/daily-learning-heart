@@ -134,6 +134,24 @@ const CaseQuiz = (() => {
     en: wholeWords('doacs?|direct oral anticoagulants?'),
     vi: wholeWords('doacs?|(?:thuoc )?(?:chong|khang) dong (?:duong )?uong truc tiep|(?:thuoc )?(?:chong|khang) dong truc tiep (?:duong )?uong'),
   };
+  const LAAC = {
+    en: wholeWords('left atrial appendage(?: (?:closure|occlusion))?|laa[co]?'),
+    vi: wholeWords('tieu nhi trai|laa[co]?'),
+  };
+  const LAAC_ANATOMY_EN = wholeWords('left atrial appendage');
+  const LAAC_ANATOMY_VI = wholeWords('tieu nhi trai');
+  const LAAC_BAD_VI = wholeWords('mom tai trai|dong thuy trai|khoi phu trai|khuyet trai nhi');
+  const LAAC_VI_EXPANSION = /(?<!\p{L})(?:đóng(?: kín)?|bít)\s+([^.!?;,()]{1,60})\(\s*LAA[CO]?\s*\)/iu;
+  const ORAL_ANTICOAGULANT = {
+    en: wholeWords('(?:novel|new|non vitamin k antagonist) oral anticoagulants?|noacs?'),
+    vi: wholeWords('(?:thuoc )?(?:chong|khang) dong (?:(?:duong )?uong )?(?:moi|the he moi)|noacs?'),
+  };
+  const COMPARED = {
+    en: wholeWords('compar(?:e|ed|es|ing|ison)|versus|vs|against|relative to|over|between'),
+    vi: wholeWords('so sanh|so voi|doi chieu|giua|voi nhom'),
+  };
+  const isLaacAnticoagulant = (words, lang) => LAAC[lang].test(words) && COMPARED[lang].test(words) &&
+    (DOAC[lang].test(words) || ORAL_ANTICOAGULANT[lang].test(words));
   const STENT_THROMBOSIS = {
     en: wholeWords('stent thrombosis'),
     vi: wholeWords('huyet khoi (?:trong |o |tai )?stent'),
@@ -148,11 +166,11 @@ const CaseQuiz = (() => {
   const SIGNIFICANCE = {
     en: [
       wholeWords('(?<!not )(?<!no )(?<!non )(?<!clinically )(?<!functionally )(?<!hemodynamically )(?<!haemodynamically )(?<!statistically )(?:statistically )?significant(?:ly)?(?!(?: stenosis| lesions?)\\b)|(?:reached|achieved|demonstrated) statistical significance'),
-      wholeWords('(?:not |no |non ?)(?:statistically )?significant(?:ly)?|(?:did not reach|failed to reach|without) statistical significance'),
+      wholeWords('(?:not |no |non ?)(?:statistically )?significant(?:ly)?|(?:did not reach|failed to reach|without) statistical significance|no statistical differences?'),
     ],
     vi: [
       wholeWords('(?<!khong )(?<!khong khac biet )(?<!khong co khac biet )co y nghia thong ke|(?<!khong )(?<!khong giam )(?<!khong tang )dang ke'),
-      wholeWords('khong (?:(?:(?:co|ghi nhan|tim thay) )?khac biet co y nghia thong ke|co y nghia thong ke|(?:(?:tang|giam) )?dang ke)'),
+      wholeWords('khong (?:(?:(?:co|ghi nhan|tim thay) )?(?:su )?khac biet (?:co y nghia thong ke|dang ke|thong ke)|co y nghia thong ke|(?:(?:tang|giam) )?dang ke)'),
     ],
   };
   const SIGNIFICANCE_ENDPOINTS = [
@@ -162,6 +180,8 @@ const CaseQuiz = (() => {
     ['hypotension', {en: wholeWords('hypotension|low blood pressure'), vi: wholeWords('ha huyet ap|huyet ap thap')}],
     ['worsening_renal_function', {en: wholeWords('worsening (?:renal|kidney) function'), vi: wholeWords('chuc nang than xau di')}],
     ['stent_thrombosis', STENT_THROMBOSIS],
+    ['primary_efficacy', {en: wholeWords('primary efficacy (?:outcomes?|end ?points?)'),
+      vi: wholeWords('(?:ket qua|ket cuc|tieu chi)(?: ve| danh gia)? hieu qua chinh|hieu qua chinh')}],
   ];
   const SIGNIFICANCE_CLAUSE = /[!?;\r\n]|\.(?!\d)|\b(?:while|whereas|but|however)\b|(?<!\p{L})(?:trong khi|tuy nhiên|nhưng)(?!\p{L})/iu;
   function significanceEndpoints(words, lang) {
@@ -198,6 +218,38 @@ const CaseQuiz = (() => {
     });
   }
 
+  const NULL_RESULT = {
+    en: [
+      wholeWords('no (?:(?:clear|appreciable|material|meaningful|detectable|observed) )?differences?|(?:essentially |nearly )?equivalent (?:event rates?|outcomes?)|(?:outcomes?|event rates?) (?:were |are )?(?:the same|equivalent)'),
+      wholeWords('(?:did|does) not (?:lower|reduce|decrease) (?:the )?(?:risk|incidence)|no (?:(?:clear|appreciable|meaningful) )?(?:risk reduction|benefit|advantage)(?! (?:is|was|were|are) (?:similar|comparable))|no (?:reduction|decrease) in (?:the )?risk'),
+    ],
+    vi: [
+      wholeWords('khong (?:(?:co|ghi nhan|tim thay|quan sat thay) )?(?:su )?khac biet(?! (?:co y nghia thong ke|dang ke|thong ke))|(?:tan suat|ty le|ti le|ket cuc)(?: \\w+){0,5} (?:gan nhu )?(?:tuong duong|nhu nhau)'),
+      wholeWords('khong (?:lam )?giam (?:duoc )?(?:nguy co|rui ro)|khong (?:co|mang lai|cho thay) (?:loi ich|uu the)(?: ro (?:ret|rang))?'),
+    ],
+  };
+  const CKD_HETEROGENEITY = {
+    en: wholeWords('(?:no|without) heterogeneity by ckd status'),
+    vi: wholeWords('khac biet ve do dong nhat (?:heterogeneity )?theo tinh trang ckd'),
+  };
+  function unsupportedNullResult(item, key, evidence) {
+    const cited = citedExcerpts(item).flatMap(quote => quote.split(SIGNIFICANCE_CLAUSE)).map(claimText);
+    const ckdCited = cited.some(q => CKD_HETEROGENEITY.en.test(q.en));
+    return CLAIM_LANGUAGES.some(lang => {
+      const context = [key[lang], item['stem_' + lang], item['explanation_' + lang]]
+        .map(value => significanceEndpoints(claimText(value), lang)).find(endpoints => endpoints.size);
+      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).map(claimText).some(words => {
+        const named = significanceEndpoints(words, lang);
+        const endpoints = named.size ? named : context;
+        return NULL_RESULT[lang].some((pattern, index) => pattern.test(words[lang]) &&
+          !cited.some(q => NULL_RESULT.en[index].test(q.en) &&
+            sameSet(significanceEndpoints(q, 'en'), endpoints || new Set())) &&
+          !(index === 0 && ckdCited && (CKD_HETEROGENEITY[lang].test(words[lang]) ||
+            (!named.size && CKD_HETEROGENEITY[lang].test(claimText(field[lang])[lang])))));
+      }));
+    });
+  }
+
   const STENT_HISTORY_SUBJECT = {
     en: /^(?:(?:in|for) )?(?:(?:a|an|the|this) (?:\d+ year old )?(?:patient|man|woman|adult)|he|she)\b/,
     vi: /^(?:(?:o|voi) )?(?:(?:mot )?benh nhan|(?:ong|ba|anh|co) (?:ay|\d+ tuoi))\b/,
@@ -221,6 +273,10 @@ const CaseQuiz = (() => {
     const evidence = [{en: item.stem_en, vi: item.stem_vi}, {en: item.explanation_en, vi: item.explanation_vi}, key];
     for (const [index, field] of [...evidence, ...item.options.filter(o => o !== key)].entries()) {
       const en = claimText(field.en).en, vi = claimText(field.vi).vi;
+      if (LAAC.en.test(en) !== LAAC.vi.test(vi) ||
+          (LAAC.en.test(en) && (LAAC_BAD_VI.test(vi) || LAAC_ANATOMY_EN.test(claimText(field.vi).en) ||
+            (LAAC_ANATOMY_EN.test(en) && !LAAC_ANATOMY_VI.test(vi)) ||
+            (LAAC_VI_EXPANSION.test(field.vi) && !LAAC_ANATOMY_VI.test(claimText(field.vi.match(LAAC_VI_EXPANSION)[1]).vi))))) return 'endpoint';
       if (DOAC.en.test(en) !== DOAC.vi.test(vi)) return 'claims';
       if (STENT_THROMBOSIS.en.test(vi) || STENT_THROMBOSIS.en.test(en) !== STENT_THROMBOSIS.vi.test(vi)) return 'endpoint';
       if (!STENT_THROMBOSIS.en.test(en)) continue;
@@ -232,7 +288,7 @@ const CaseQuiz = (() => {
       if (index >= evidence.length) continue;
       if (stentEn && qualifiedEn !== qualifiedExcerpt) return 'endpoint';
     }
-    return unsupportedSignificance(item, key, evidence) ? 'claims' : '';
+    return unsupportedSignificance(item, key, evidence) || unsupportedNullResult(item, key, evidence) ? 'claims' : '';
   }
 
   function grounding(lesson) {
@@ -670,11 +726,31 @@ const CaseQuiz = (() => {
     const citedEgfr = evidence.some(e => CLAIM_LANGUAGES.some(lang => matchesClaim(egfr, e.quote, lang)));
     const correct = item.options[KEYS.indexOf(item.answer)];
     const found = new Set();
+    const laacAnticoagulantFigures = new Set(excerpts.flatMap(text => text.split(STUDY_CLAUSE)
+      .filter(clause => isLaacAnticoagulant(claimText(clause).en, 'en')).flatMap(clause => effectFigures(clause))));
     for (const lang of CLAIM_LANGUAGES) {
       const stem = item['stem_' + lang];
       const stemWords = claimText(stem)[lang];
       const groups = ckdGroups(stemWords, lang);
       const thresholds = [...new Set(declineThresholds(stem))];
+      const question = stem.split(STUDY_CLAUSE).filter(clause => clause.trim()).at(-1) || '';
+      const comparison = [stem, correct[lang], item['explanation_' + lang]].some(field =>
+        isLaacAnticoagulant(claimText(field)[lang], lang)) &&
+        [question, correct[lang], item['explanation_' + lang]].some(field => {
+          const words = claimText(field)[lang];
+          return (DOAC[lang].test(words) || ORAL_ANTICOAGULANT[lang].test(words)) &&
+            (COMPARED[lang].test(words) || RESULT_STATEMENT.test(field));
+        });
+      if (comparison) {
+        const estimates = new Set([correct[lang], item['explanation_' + lang]].flatMap(text => effectFigures(text)));
+        const keyNumbers = optionFigures(correct[lang]);
+        for (const figure of cited) {
+          if (keyNumbers.includes(figure.split(' ').at(-1).replace(/%$/, ''))) estimates.add(figure);
+        }
+        for (const figure of estimates) {
+          if (!laacAnticoagulantFigures.has(figure)) found.add(figure + ' not reported for LAAC versus oral anticoagulants');
+        }
+      }
       const expectedDeclineEffects = thresholds.length === 1 ? evidence.map(e => e.declines.get(thresholds[0])).filter(Boolean) : [];
       const fitsPopulation = e => !e.ckd.length || (groups.length
         ? groups.every(group => e.ckd.includes(group)) : new Set(e.ckd).size !== 1 || !PATIENT[lang].test(stemWords));
@@ -793,6 +869,21 @@ const CaseQuiz = (() => {
   const PRACTICE_PER_SKILL = 3;
   const hasMixedTypes = items => ['theory', 'case'].every(type => items.some(item => item?.type === type));
 
+  function nearDuplicateCase(a, b) {
+    if (citedExcerpts(a)[0] !== citedExcerpts(b)[0]) return false;
+    return CLAIM_LANGUAGES.some(lang => {
+      const key = item => item.options[KEYS.indexOf(item.answer)][lang];
+      const figures = item => new Set(item.options.map(o => effectFigures(o[lang]).join(' ')).filter(Boolean));
+      const first = effectFigures(key(a)), second = effectFigures(key(b));
+      const aFigures = figures(a), bFigures = figures(b);
+      if (!first.length || first.join(' ') !== second.join(' ') || aFigures.size < 3 || !sameSet(aFigures, bFigures)) return false;
+      const questionWords = item => new Set(claimText(item['stem_' + lang]
+        .split(STUDY_CLAUSE).filter(part => part.trim()).at(-1) || '')[lang].split(' ').filter(word => word.length > 2));
+      const aw = questionWords(a), bw = questionWords(b);
+      return Math.min(aw.size, bw.size) > 0 && [...aw].filter(word => bw.has(word)).length >= Math.max(aw.size, bw.size) * 0.65;
+    });
+  }
+
   function validateCaseSet(lesson, set) {
     if (lesson?.quiz_mode !== 'source_excerpt' || set?.version !== CASE_SET_VERSION ||
         typeof set.set_id !== 'string' || !set.set_id.trim() || !Array.isArray(set.items) || set.items.length !== CASES_PER_SET) return null;
@@ -806,6 +897,7 @@ const CaseQuiz = (() => {
       const cited = {...ground, title: '', excerpts};
       if (rejectReason(item, cited)) return null;
       const parsed = {...clean(item), ...(item.quotes ? {} : {quote: item.quote}), ai_generated: true};
+      if (items.some(previous => nearDuplicateCase(previous, parsed))) return null;
       for (const lang of ['vi', 'en']) {
         const key = parsed['stem_' + lang].toLowerCase();
         if (seen[lang].has(key)) return null;
@@ -1131,6 +1223,6 @@ const CaseQuiz = (() => {
 
   return {grounding, clean, rejectReason, courseItemReason, unsupportedNumbers, unsupportedStemNumbers, doses, unsupportedDoses, unsupportedClaims, unsupportedCaseEffects, reportedDistractors, validItem, validateSet, validateCourse,
     question, subskill, startCourse, courseQuestion, courseTurn, AI_NOTE, LIMITS, TIERS, COURSE_VERSION, PRACTICE_PER_SKILL, hasMixedTypes,
-    citedExcerpts, validateCaseSet, CASE_SET_VERSION, CASES_PER_SET, MAX_CASE_EXCERPTS};
+    citedExcerpts, nearDuplicateCase, validateCaseSet, CASE_SET_VERSION, CASES_PER_SET, MAX_CASE_EXCERPTS};
 })();
 if (typeof module !== 'undefined') module.exports = CaseQuiz;
