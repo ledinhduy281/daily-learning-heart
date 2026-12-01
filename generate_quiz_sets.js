@@ -467,6 +467,7 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
         }
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
             items.some(q => q && stemKey(q['stem_' + l]) === stemKey(candidate['stem_' + l])))) reason = 'duplicate';
+        if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate))) reason = 'duplicate';
         if (reason) {
           logRejected(options, 'case', slot, reason, candidate || item, ground);
           if (!surplus) rejected.push({slot, reason});
