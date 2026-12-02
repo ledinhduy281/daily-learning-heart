@@ -567,16 +567,23 @@ const CaseQuiz = (() => {
     ['less safe', 'kem an toan hon|it an toan hon'],
     ['more effective', '(?<!kem |it )hieu qua hon'],
     ['less effective', 'kem hieu qua hon|it hieu qua hon'],
-  ].map(([en, vi]) => ({en: wholeWords(en, 'g'), vi: wholeWords(vi)}));
+  ].map(([en, vi]) => ({en: wholeWords(en, 'g'), vi: wholeWords(vi, 'g')}));
   const COMPARISON_CONTEXT_SKIP = new Set('than with from were that this which those patients study trial group groups participants'.split(' '));
+  const COMPARATIVE_CLAUSE = new RegExp(SIGNIFICANCE_CLAUSE.source + '|,(?!\\d)', SIGNIFICANCE_CLAUSE.flags);
+  const COMPARATIVE_DISCLAIMER = {
+    en: /(?:^| )(?:(?:not|never|no)(?: (?:a|an|the))?|(?:not|cannot|can not|(?:doesn|didn|don|couldn|can) t) (?:by itself )?(?:establish|prove|demonstrate|show|conclude|infer|mean|imply|support)(?: that(?:(?: (?!and\b|or\b|nor\b)\w+){0,6})?)?(?: (?:a|an|the))?)$/,
+    vi: /(?:^| )(?:(?:khong|chua)(?: (?:phai|la|mot))*|(?:khong|chua) (?:the )?(?:chung minh|chung to|cho thay|ket luan|suy ra|ham y|co nghia)(?: rang| la)?(?: (?:phac do|lieu phap|thuoc|dieu tri)(?: nay| moi)?(?: la)?)?(?: mot)?)$/,
+  };
 
-  function comparisonContexts(value, pattern) {
-    return value.split(STUDY_CLAUSE).flatMap(clause => {
-      const {en} = claimText(clause);
-      return [...en.matchAll(pattern)].map(match => {
-        const before = en.slice(0, match.index).trim().split(' ').slice(-4);
-        const after = en.slice(match.index + match[0].length).trim().split(' ').slice(0, 4);
-        return [...before, ...after].filter(word => word.length > 3 && !COMPARISON_CONTEXT_SKIP.has(word));
+  function comparisonContexts(value, lang, pattern) {
+    return value.split(COMPARATIVE_CLAUSE).flatMap(clause => {
+      const words = claimText(clause)[lang];
+      return [...words.matchAll(pattern)].flatMap(match => {
+        const prefix = words.slice(0, match.index).trimEnd();
+        if (COMPARATIVE_DISCLAIMER[lang].test(prefix)) return [];
+        const before = prefix.split(' ').slice(-4);
+        const after = words.slice(match.index + match[0].length).trim().split(' ').slice(0, 4);
+        return [[...before, ...after].filter(word => word.length > 3 && !COMPARISON_CONTEXT_SKIP.has(word))];
       });
     });
   }
@@ -585,9 +592,9 @@ const CaseQuiz = (() => {
     const fields = [{en: item.stem_en, vi: item.stem_vi}, {en: item.explanation_en, vi: item.explanation_vi}, ...item.options];
     const quotes = citedExcerpts(item);
     return COMPARATIVES.some(({en, vi}) => fields.some(field => {
-      const claims = comparisonContexts(field.en, en);
-      if (!claims.length) return vi.test(claimText(field.vi).vi);
-      const evidence = quotes.flatMap(quote => comparisonContexts(quote, en));
+      const claims = comparisonContexts(field.en, 'en', en);
+      if (!claims.length) return comparisonContexts(field.vi, 'vi', vi).length > 0;
+      const evidence = quotes.flatMap(quote => comparisonContexts(quote, 'en', en));
       return claims.some(words => !evidence.some(source => words.some(word => source.includes(word))));
     }));
   }

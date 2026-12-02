@@ -237,6 +237,28 @@ const withComparativeQuote = quote => CaseQuiz.rejectReason({...comparativeField
 assert.equal(withComparativeQuote(comparativeSource), "", "an explicitly reported comparison on the same course passes");
 assert.equal(withComparativeQuote("Hospital stays were shorter after discharge planning."), "comparative");
 assert.equal(poetVerdict({...groundedPoet, explanation_vi: groundedPoet.explanation_vi + " Phác đồ an toàn hơn."}), "comparative");
+const saferCaveats = {
+  en: "The excerpt does not establish a safer treatment.",
+  vi: "Đoạn trích không chứng minh rằng phác đồ an toàn hơn.",
+};
+for (const [lang, caveat] of Object.entries(saferCaveats)) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + caveat}), "",
+    lang + " can disclaim a comparative without asserting it");
+}
+assert.equal(poetVerdict({...groundedPoet,
+  explanation_vi: groundedPoet.explanation_vi + " Đoạn trích không chứng minh an toàn hơn.",
+}), "");
+assert.equal(poetVerdict({...groundedPoet,
+  explanation_en: groundedPoet.explanation_en + " The excerpt does not establish a safer treatment, but the new treatment is safer.",
+  explanation_vi: groundedPoet.explanation_vi + " " + saferCaveats.vi,
+}), "comparative", "a disclaimer does not exempt a second affirmative claim");
+assert.equal(poetVerdict({...groundedPoet,
+  explanation_en: groundedPoet.explanation_en + " " + saferCaveats.en,
+  explanation_vi: groundedPoet.explanation_vi + " Phác đồ an toàn hơn.",
+}), "comparative", "an English disclaimer cannot exempt an affirmative Vietnamese claim");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was not shorter than the standard course."),
+  "comparative", "a negated comparison in the source cannot support an affirmative claim");
 assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
   "a second source quote for context does not make the same definition a new question");
 const timingPoet = {...groundedPoet,
