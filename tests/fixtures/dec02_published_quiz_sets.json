@@ -1,0 +1,99 @@
+[
+  {
+    "version": 3,
+    "set_id": "2026-12-02-cases-1009860d50c0",
+    "model": "openai/gpt-oss-120b",
+    "items": [
+      {
+        "type": "case",
+        "pmid": "42663314",
+        "quote": "The primary safety end point was a composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months after randomization (tested for noninferiority; margin, 7.5 percentage points).",
+        "answer": "A",
+        "stem_vi": "Bệnh nhân 70 tuổi mắc viêm nội tâm mạc hỏi kết quả nào được dùng làm điểm cuối an toàn chính trong thử nghiệm POET II so sánh liệu pháp kháng sinh tùy phản ứng với liệu pháp kéo dài tiêu chuẩn.",
+        "stem_en": "A 70‑year‑old patient with infective endocarditis asks which outcome was used as the primary safety end point in the POET II trial comparing response‑tailored versus standard‑duration antibiotic therapy.",
+        "explanation_vi": "Thử nghiệm đã định nghĩa điểm cuối an toàn chính là hỗn hợp tử vong vì bất kỳ nguyên nhân nào, phẫu thuật tim không dự kiến, hoặc các biến cố tắc nghẽn có triệu chứng trong vòng 6 tháng sau khi phân ngẫu nhiên, như trong trích dẫn.",
+        "explanation_en": "The trial defined the primary safety end point as the composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months after randomization, as stated in the excerpt.",
+        "options": [
+          {
+            "vi": "Hỗn hợp tử vong vì bất kỳ nguyên nhân nào, phẫu thuật tim không dự kiến, hoặc các biến cố tắc nghẽn có triệu chứng trong vòng 6 tháng sau khi phân ngẫu nhiên",
+            "en": "Composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months after randomization"
+          },
+          {
+            "vi": "Tử vong do mọi nguyên nhân trong vòng 30 ngày",
+            "en": "All‑cause mortality within 30 days"
+          },
+          {
+            "vi": "Tái phát viêm nội tâm mạc trong vòng 6 tháng",
+            "en": "Relapse of infective endocarditis within 6 months"
+          },
+          {
+            "vi": "Tỷ lệ suy giảm thận cấp trong thời gian nhập viện",
+            "en": "Incidence of acute kidney injury during hospitalization"
+          }
+        ],
+        "ai_generated": true
+      },
+      {
+        "type": "case",
+        "pmid": "42663314",
+        "quote": "The primary safety end point was a composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months after randomization (tested for noninferiority; margin, 7.5 percentage points).",
+        "answer": "A",
+        "stem_vi": "Bệnh nhân 68 tuổi đang được điều trị nội nhiễm trùng tim và bác sĩ muốn biết kết quả an toàn chính được sử dụng trong nghiên cứu so sánh liệu pháp điều trị dựa trên đáp ứng và liệu pháp tiêu chuẩn. Kết quả nào sau đây là điểm cuối an toàn chính?",
+        "stem_en": "A 68‑year‑old patient with infective endocarditis is being counseled about the primary safety outcome used in the trial comparing response‑tailored therapy to standard‑duration therapy. Which of the following was the primary safety endpoint?",
+        "explanation_vi": "Nghiên cứu POET II đã xác định điểm cuối an toàn chính là tổng hợp tử vong do bất kỳ nguyên nhân, phẫu thuật tim không dự kiến, hoặc các biến cố nhúng máu có triệu chứng trong vòng 6 tháng sau khi random hoá, như mô tả trong đoạn trích [1].",
+        "explanation_en": "The POET II trial defined the primary safety endpoint as the composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months after randomization, as stated in excerpt [1].",
+        "options": [
+          {
+            "vi": "Tổng hợp tử vong do bất kỳ nguyên nhân, phẫu thuật tim không dự kiến, hoặc các biến cố nhúng máu có triệu chứng trong vòng 6 tháng",
+            "en": "Composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months"
+          },
+          {
+            "vi": "Tỷ lệ tái phát nội nhiễm trùng tim trong 12 tháng",
+            "en": "Rate of infective endocarditis relapse within 12 months"
+          },
+          {
+            "vi": "Số ca suy thận cấp trong thời gian điều trị",
+            "en": "Number of acute kidney injury cases during treatment"
+          },
+          {
+            "vi": "Tỷ lệ xuất hiện huyết khối trong stent trong 30 ngày",
+            "en": "Incidence of stent thrombosis within 30 days"
+          }
+        ],
+        "ai_generated": true
+      },
+      {
+        "type": "case",
+        "pmid": "42663314",
+        "quotes": [
+          "The primary safety end point was a composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months after randomization (tested for noninferiority; margin, 7.5 percentage points).",
+          "A total of 508 patients underwent randomization, with 255 assigned to response-tailored therapy and 253 to standard-duration therapy."
+        ],
+        "answer": "A",
+        "stem_vi": "Một bệnh nhân 65 tuổi bị viêm nội tâm mạch đang được tư vấn về độ an toàn của liệu pháp kháng sinh ngắn hơn, tùy phản ứng. Thí nghiệm POET II đã đánh giá chỉ tiêu an toàn tổng hợp nào trong vòng 6 tháng?",
+        "stem_en": "A 65‑year‑old patient with infective endocarditis is being counselled about the safety of a shorter, response‑tailored antibiotic course. What composite safety endpoint did the POET II trial assess within 6 months?",
+        "explanation_vi": "Chỉ tiêu an toàn chính là tổng hợp tử vong do bất kỳ nguyên nhân nào, phẫu thuật tim không dự kiến, hoặc các biến cố thuyên tắc có triệu chứng trong vòng 6 tháng (xem đoạn trích [1]).",
+        "explanation_en": "The primary safety endpoint was a composite of death from any cause, unplanned cardiac surgery, or symptomatic embolic events within 6 months (see excerpt [1]).",
+        "options": [
+          {
+            "vi": "Tử vong, phẫu thuật tim không dự kiến, hoặc các biến cố thuyên tắc có triệu chứng",
+            "en": "Death, unplanned cardiac surgery, or symptomatic embolic events"
+          },
+          {
+            "vi": "Tái phát nhiễm trùng",
+            "en": "Relapse of infection"
+          },
+          {
+            "vi": "Thời gian nằm viện",
+            "en": "Length of hospital stay"
+          },
+          {
+            "vi": "Tỷ lệ phản ứng phụ thuốc",
+            "en": "Incidence of adverse drug reactions"
+          }
+        ],
+        "ai_generated": true
+      }
+    ]
+  }
+]

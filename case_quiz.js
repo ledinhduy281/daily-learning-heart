@@ -206,21 +206,24 @@ const CaseQuiz = (() => {
     return found;
   }
 
-  function significancePolarity(words, lang) {
+  function significancePolarity(clause, lang) {
     const [positive, negative] = SIGNIFICANCE[lang];
-    return [positive.test(words.replace(new RegExp(negative.source, 'g'), ' ')), negative.test(words)];
+    const parts = comparativeClauses(clause, lang)
+      .map(part => withoutDisclaimedComparativeSignificance(claimText(part)[lang], lang));
+    return [parts.some(words => positive.test(words.replace(new RegExp(negative.source, 'g'), ' '))),
+      parts.some(words => negative.test(words))];
   }
 
   function unsupportedSignificance(item, key, evidence) {
     const cited = citedExcerpts(item).flatMap(quote => quote.split(SIGNIFICANCE_CLAUSE))
-      .map(claimText).map(words => ({endpoints: significanceEndpoints(words, 'en'), polarity: significancePolarity(words.en, 'en')}));
+      .map(clause => ({endpoints: significanceEndpoints(claimText(clause), 'en'), polarity: significancePolarity(clause, 'en')}));
     return CLAIM_LANGUAGES.some(lang => {
       const context = [key[lang], item['stem_' + lang], item['explanation_' + lang]]
         .map(value => significanceEndpoints(claimText(value), lang)).find(endpoints => endpoints.size);
-      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).map(claimText).some(words => {
-        const polarities = significancePolarity(words[lang], lang);
+      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).some(clause => {
+        const polarities = significancePolarity(clause, lang);
         if (!polarities.some(Boolean)) return false;
-        const named = significanceEndpoints(words, lang);
+        const named = significanceEndpoints(claimText(clause), lang);
         const endpoints = named.size ? named : context?.size === 1 ? context : null;
         return polarities.some((claimed, index) => claimed &&
           (!endpoints || !cited.some(q => sameSet(q.endpoints, endpoints) && q.polarity[index])));
@@ -286,17 +289,42 @@ const CaseQuiz = (() => {
     }).join(' ');
   }
 
-  function caseLanguageReason(item) {
+  const CLINICAL_TERMS = [
+    ['symptomatic embol(?:ic events?|ism)', ['thuyên tắc có triệu chứng', 'tắc mạch có triệu chứng']],
+    ['infective endocarditis', ['viêm nội tâm mạc nhiễm khuẩn', 'viêm nội tâm mạc nhiễm trùng']],
+    ['all cause (?:deaths?|mortality)|deaths? from any cause', ['tử vong mọi nguyên nhân', 'tử vong do mọi nguyên nhân', 'tử vong do bất kỳ nguyên nhân nào']],
+    ['unplanned cardiac surgery', ['phẫu thuật tim ngoài kế hoạch', 'phẫu thuật tim không dự kiến']],
+    ['left atrial appendage', ['tiểu nhĩ trái']],
+  ].map(([en, renderings]) => ({en: wholeWords(en), renderings: renderings.map(vi => ({vi, pattern: wholeWords(claimText(vi).en)}))}));
+
+  function lessonTerms(lesson) {
+    const teaching = lesson?.teaching;
+    const pairs = [
+      [lesson?.title_en, lesson?.title_vi],
+      [lesson?.topic_focus_en, lesson?.topic_focus_vi],
+      [lesson?.part2_en_markdown, lesson?.part1_vi_markdown],
+      ...Object.entries(teaching?.en || {}).map(([key, en]) => [en, teaching?.vi?.[key]]),
+    ].filter(pair => pair.every(value => typeof value === 'string'))
+      .map(pair => pair.map(value => claimText(value).en));
+    return CLINICAL_TERMS.flatMap(({en, renderings}) => {
+      const matched = renderings.filter(({pattern}) => pairs.some(([english, vietnamese]) => en.test(english) && pattern.test(vietnamese)));
+      return matched.length ? [{en, renderings: matched}] : [];
+    });
+  }
+
+  function caseLanguageReason(item, ground) {
     const key = item.options[KEYS.indexOf(item.answer)];
     const excerpts = citedExcerpts(item).map(claimText);
     const qualifiedExcerpt = excerpts.some(q => QUALIFIED_STENT_THROMBOSIS.en.test(q.en));
     const evidence = [{en: item.stem_en, vi: item.stem_vi}, {en: item.explanation_en, vi: item.explanation_vi}, key];
     for (const [index, field] of [...evidence, ...item.options.filter(o => o !== key)].entries()) {
-      const en = claimText(field.en).en, vi = claimText(field.vi).vi;
+      const en = claimText(field.en).en, translated = claimText(field.vi), vi = translated.vi;
       if (LAAC.en.test(en) !== LAAC.vi.test(vi) ||
           (LAAC.en.test(en) && (LAAC_BAD_VI.test(vi) || LAAC_ANATOMY_EN.test(claimText(field.vi).en) ||
             (LAAC_ANATOMY_EN.test(en) && !LAAC_ANATOMY_VI.test(vi)) ||
             (LAAC_VI_EXPANSION.test(field.vi) && !LAAC_ANATOMY_VI.test(claimText(field.vi.match(LAAC_VI_EXPANSION)[1]).vi))))) return 'endpoint';
+      if (ground.terms?.some(term => term.en.test(en) &&
+        !term.renderings.some(({pattern}) => pattern.test(translated.en)))) return 'lesson-terms';
       if (DOAC.en.test(en) !== DOAC.vi.test(vi)) return 'claims';
       if (STENT_THROMBOSIS.en.test(vi) || STENT_THROMBOSIS.en.test(en) !== STENT_THROMBOSIS.vi.test(vi)) return 'endpoint';
       if (!STENT_THROMBOSIS.en.test(en)) continue;
@@ -320,7 +348,7 @@ const CaseQuiz = (() => {
     const excerpts = (lesson && lesson.quiz_source_texts && lesson.quiz_source_texts[pmid || source_url] || [])
       .filter(t => typeof t === 'string' && t.trim());
     return {pmid, ...(source_url ? {source_url, citation: guidelineCitation(source)} : {}),
-      kind: source.kind || '', title: source.title || source.name || '', excerpts,
+      kind: source.kind || '', title: source.title || source.name || '', excerpts, terms: lessonTerms(lesson),
       imagingPci: excerpts.some(comparesImagingPci)};
   }
 
@@ -533,6 +561,126 @@ const CaseQuiz = (() => {
   const BASELINE_MEASUREMENT = /\b(?:(lvef|ef|(?:left ventricular )?ejection fraction|phân suất tống máu(?: thất trái)?)|(egfr|estimated glomerular filtration rate|(?:tốc độ |mức )?lọc cầu thận ước tính))\s*(?:[:=]|of\b|là\b)?\s*(\d+(?:[.,]\d+)?)(?:\s*(%|phần trăm\b))?(?![\d.,]*\d)/giu;
   const REPORTED_MEASUREMENT = /\b(?:increas\w*|decreas\w*|reduc\w*|declin\w*|improv\w*|report\w*|found|showed|fell|rose|tăng|giảm|cải thiện|báo cáo|ghi nhận)(?:\s+(?:in|of|the|an?))*\s*$/iu;
   const STUDY_CLAUSE = /[!?;]|\.(?!\d)/;
+  const COMPARATIVES = [
+    ['shorter|of shorter duration', 'ngan hon'],
+    ['longer|of longer duration', 'dai hon'],
+    ['better|more beneficial', 'tot hon|co loi hon'],
+    ['worse|less beneficial', 'kem hon|xau hon|it co loi hon'],
+    ['safer|more safe', '(?<!kem |it )an toan hon'],
+    ['less safe', 'kem an toan hon|it an toan hon'],
+    ['more effective', '(?<!kem |it )hieu qua hon'],
+    ['less effective', 'kem hieu qua hon|it hieu qua hon'],
+  ].map(([en, vi]) => ({en: wholeWords(en, 'g'), vi: wholeWords(vi, 'g')}));
+  const COMPARATIVE_SENTENCE = /[!?\r\n]|\.(?!\d)/;
+  const POSSESSIVE_COMPARATIVE_SENTENCE = /\bwhose\b|\p{L}['’]s\b|\bs['’](?=\s)|(?<!\p{L})của(?!\p{L})/iu;
+  const NEW_COMPARATIVE_CLAUSE = {
+    en: /(?:,\s*(?:and\s+)?|(?<=\b(?:show|establish|prove|demonstrate)\b[^,;]*)\band\s+)(?!(?:which|that|who|whom|whose)\b)(?=(?:[\p{L}\p{N}'’–-]+\s+){1,8}(?:is|are|was|were|would be|could be|may be|seems?|appears?|became|remained)\b)/iu,
+    vi: /(?:,\s*(?:và\s+)?|(?<=(?<!\p{L})(?:cho thấy|chứng minh)(?!\p{L})[^,;]*)(?<!\p{L})và\s+)(?!(?:mà|vốn)(?!\p{L}))(?=(?:[\p{L}\p{N}–-]+\s+){1,10}(?:là|đã|được|không|ngắn hơn|dài hơn|tốt hơn|kém hơn|xấu hơn|an toàn hơn|hiệu quả hơn|có lợi hơn)(?!\p{L}))/iu,
+  };
+  function comparativeClauses(value, lang) {
+    return value.split(SIGNIFICANCE_CLAUSE).flatMap(clause => clause.split(NEW_COMPARATIVE_CLAUSE[lang]));
+  }
+  const COMPARATIVE_DEGREE = {
+    en: /\b(?:any|more|significantly|meaningfully|materially|on average|overall)$/,
+    vi: /\b(?:dang ke|nhieu|xet trung binh|trung binh|nhin chung)$/,
+  };
+  const COMPARATIVE_PREDICATE = /\b(?:is|are|was|were|(?:would|could|may) be|seems?|appears?|became|remained)$/;
+  const EVIDENCE_DISCLAIMER = {
+    en: /(?:^| )(?:not|cannot|can not|(?:doesn|didn|don|couldn|can) t) (?:by itself )?(?:show|establish|prove|demonstrate)(?: that| (?:a|an|the))?$/,
+    vi: /(?:^| )khong (?:the )?(?:chung minh|cho thay)(?: rang| la)?(?: (?:phac do|lieu phap|thuoc|dieu tri)(?: nay| moi)?(?: la)?)?$/,
+  };
+  const NEGATED_COMPARATIVE = {
+    en: /(?:^| )(?:not|never|no|(?:isn|aren|wasn|weren) t)(?: (?:a|an|the))?$/,
+    vi: /(?:^| )(?:khong|chua)(?: (?:phai|la|mot))*$/,
+  };
+  const SENTENCE_NEGATION = /\b(?:not|no|never|cannot|(?:isn|aren|wasn|weren|doesn|didn|don|couldn|can) t|khong|chua)\b/;
+  const RELATIVE_SUBJECT = {en: /\b(?:which|that|who)$/, vi: /\b(?:ma|von)(?: (?:da|dang|la|duoc))*$/};
+  const SUBJECT_STOP = new Set(('a an the this that these those which who whom whose i it we us he me my our no by to of at on in is as be do ' +
+    'they them their she her his its you your but ' +
+    'was were has have had been being with from than patient patients study trial group groups participants average overall ' +
+    'mot cac nhung phac benh nhan von nay kia cua voi trong bang duoc rang').split(' '));
+  const SUBJECT_COORDINATOR = /^(?:and|or|va|hoac)$/;
+  const SUBJECT_END = /\b(?:than|versus|vs|after|before|during|within|compared|is|are|was|were|so voi|trong|sau|truoc)\b/;
+
+  function withoutComparativeDegree(prefix, lang) {
+    while (COMPARATIVE_DEGREE[lang].test(prefix)) prefix = prefix.replace(COMPARATIVE_DEGREE[lang], '').trimEnd();
+    return prefix;
+  }
+
+  function disclaimsComparison(prefix, suffix, lang) {
+    if (lang === 'vi') return EVIDENCE_DISCLAIMER.vi.test(prefix) &&
+      /^(?:$|so (?:voi|sanh voi) |trong )/.test(suffix.replace(/^(?:dang ke|nhieu)(?: |$)/, ''));
+    const predicate = prefix.match(COMPARATIVE_PREDICATE);
+    if (!predicate) return EVIDENCE_DISCLAIMER.en.test(prefix) &&
+      !/\b(?:is|are|was|were|would be|could be)\b/.test(suffix);
+    const clause = prefix.slice(0, predicate.index).trimEnd().match(/^(.*\bthat) ([\w ]+)$/);
+    return !!clause && EVIDENCE_DISCLAIMER.en.test(clause[1]) &&
+      !/\b(?:is|are|was|were|and|or|nor)\b/.test(clause[2]);
+  }
+
+  function withoutDisclaimedComparativeSignificance(words, lang) {
+    return words.replace(lang === 'en' ? /\bsignificantly(?= )/g : /\bdang ke\b/g, (degree, index) => {
+      const prefix = withoutComparativeDegree(words.slice(0, index).trimEnd(), lang);
+      const rest = words.slice(index + degree.length).trimStart();
+      const disclaimed = COMPARATIVES.some(patterns => {
+        const match = rest.matchAll(patterns[lang]).next().value;
+        if (match?.index === 0 && disclaimsComparison(prefix, rest.slice(match[0].length).trim(), lang)) return true;
+        return lang === 'vi' && [...prefix.matchAll(patterns.vi)].some(left =>
+          left.index + left[0].length === prefix.length && disclaimsComparison(prefix.slice(0, left.index).trimEnd(), rest, lang));
+      });
+      return disclaimed ? ' ' : degree;
+    });
+  }
+
+  function comparativeSubject(prefix, suffix, lang) {
+    const before = prefix.replace(NEGATED_COMPARATIVE[lang], '').trimEnd();
+    const predicate = before.match(COMPARATIVE_PREDICATE);
+    const following = suffix.split(SUBJECT_END)[0].trim();
+    const subject = (predicate ? before.slice(0, predicate.index) : before).trimEnd();
+    const relative = subject.match(RELATIVE_SUBJECT[lang]);
+    const preceding = (relative ? subject.slice(0, relative.index) : subject)
+      .split(/\b(?:that|whether|but|however|whereas|nhung|tuy nhien|rang)\b/).at(-1).trim();
+    const phrase = !relative && !predicate && lang === 'en' && following ? following : preceding;
+    return phrase.split(' ').filter(word => word && !SUBJECT_STOP.has(word));
+  }
+
+  function comparisons(value, lang, pattern, cited = false) {
+    return value.split(COMPARATIVE_SENTENCE).flatMap(sentence => {
+      if (cited && POSSESSIVE_COMPARATIVE_SENTENCE.test(sentence.normalize('NFC'))) return [];
+      const sentenceNegated = SENTENCE_NEGATION.test(claimText(sentence)[lang]);
+      return comparativeClauses(sentence, lang).map(clause => claimText(clause)[lang]).flatMap(words =>
+        [...words.matchAll(pattern)].flatMap(match => {
+          const prefix = withoutComparativeDegree(words.slice(0, match.index).trimEnd(), lang);
+          const suffix = words.slice(match.index + match[0].length).trim();
+          if (disclaimsComparison(prefix, suffix, lang)) return [];
+          return [{subject: comparativeSubject(prefix, suffix, lang),
+            negated: NEGATED_COMPARATIVE[lang].test(prefix), sentenceNegated}];
+        }));
+    });
+  }
+
+  function sameComparativeSubject(subject, source) {
+    return subject.some(word => !SUBJECT_COORDINATOR.test(word)) && subject.join(' ') === source.join(' ');
+  }
+
+  function unsupportedComparative(item) {
+    const fields = [{en: item.stem_en, vi: item.stem_vi}, {en: item.explanation_en, vi: item.explanation_vi}, ...item.options];
+    const quotes = citedExcerpts(item);
+    return COMPARATIVES.some(patterns => {
+      const cited = Object.fromEntries(CLAIM_LANGUAGES.map(lang =>
+        [lang, quotes.flatMap(quote => comparisons(quote, lang, patterns[lang], true))]));
+      const supported = (claim, lang) => cited[lang].some(source => source.negated === claim.negated &&
+        (claim.negated || !source.sentenceNegated) && sameComparativeSubject(claim.subject, source.subject));
+      return fields.some(field => {
+        const en = comparisons(field.en, 'en', patterns.en);
+        const vi = comparisons(field.vi, 'vi', patterns.vi);
+        return en.some(claim => !supported(claim, 'en') &&
+          !vi.some(translation => translation.negated === claim.negated && supported(translation, 'vi'))) ||
+          vi.some(claim => !supported(claim, 'vi') &&
+            !en.some(translation => translation.negated === claim.negated && supported(translation, 'en')));
+      });
+    });
+  }
   function withoutVignetteBaseline(clause, lang) {
     if (!PATIENT[lang].test(claimText(clause)[lang])) return clause;
     return clause.replace(BASELINE_MEASUREMENT, (match, ef, _egfr, _value, unit, index) =>
@@ -862,8 +1010,9 @@ const CaseQuiz = (() => {
     if (projectsGroupResult(item)) return 'projection';
     if (CLAIM_LANGUAGES.some(lang => projectionClauses(item['stem_' + lang], lang)
       .some(clause => ENROLLMENT_RECALL[lang].test(clause)))) return 'application';
-    const languageReason = caseLanguageReason(item);
+    const languageReason = caseLanguageReason(item, ground);
     if (languageReason) return languageReason;
+    if (unsupportedComparative(item)) return 'comparative';
     if (!reportedDistractors(item).next().done) return 'ambiguous';
     if (unsupportedStemNumbers(item).length) return 'stem-numbers';
     return hasSecondaryAnswer(item) ? 'citation-order' : '';
@@ -903,18 +1052,29 @@ const CaseQuiz = (() => {
   const PRACTICE_PER_SKILL = 3;
   const hasMixedTypes = items => ['theory', 'case'].every(type => items.some(item => item?.type === type));
 
+  const DEFINITION_QUESTION = wholeWords('(?:what|which) (?:\\w+ ){0,8}(?:end point|endpoint|outcome|composite|components?)|(?:ket cuc|tieu chi|diem cuoi|thanh phan) (?:\\w+ ){0,8}(?:nao|gi)');
+  const DEFINITION_OTHER_TASK = wholeWords('how (?:many|much|long|often)|(?:what|which) (?:\\w+ ){0,4}(?:rate|ratio|estimate|risk|time point|margin|result|difference|interpretation)|bao nhieu|ty le nao');
+  const questionText = (item, lang) => claimText(item['stem_' + lang].split(STUDY_CLAUSE).filter(part => part.trim()).at(-1) || '')[lang];
+  const distinctiveWords = value => new Set(value.split(' ').filter(word => word.length > 2));
+  function endpointAnswerWords(answer, lang) {
+    const words = claimText(answer)[lang]
+      .replace(/\b(?:composite of|all cause|from any cause|tong hop|hon hop|(?:do |vi )?moi nguyen nhan)\b/g, '')
+      .replace(/\b(?:within|trong vong) \d+ (?:days?|weeks?|months?|years?|ngay|tuan|thang|nam)\b.*$/, '');
+    return distinctiveWords(words);
+  }
+  const substantialOverlap = (a, b, min = 1) =>
+    [...a].filter(word => b.has(word)).length >= Math.max(min, Math.max(a.size, b.size) * 0.65);
+
   function nearDuplicateCase(a, b) {
     if (citedExcerpts(a)[0] !== citedExcerpts(b)[0]) return false;
     return CLAIM_LANGUAGES.some(lang => {
       const key = item => item.options[KEYS.indexOf(item.answer)][lang];
-      const figures = item => new Set(item.options.map(o => effectFigures(o[lang]).join(' ')).filter(Boolean));
+      const aq = questionText(a, lang), bq = questionText(b, lang);
       const first = effectFigures(key(a)), second = effectFigures(key(b));
-      const aFigures = figures(a), bFigures = figures(b);
-      if (!first.length || first.join(' ') !== second.join(' ') || aFigures.size < 3 || !sameSet(aFigures, bFigures)) return false;
-      const questionWords = item => new Set(claimText(item['stem_' + lang]
-        .split(STUDY_CLAUSE).filter(part => part.trim()).at(-1) || '')[lang].split(' ').filter(word => word.length > 2));
-      const aw = questionWords(a), bw = questionWords(b);
-      return Math.min(aw.size, bw.size) > 0 && [...aw].filter(word => bw.has(word)).length >= Math.max(aw.size, bw.size) * 0.65;
+      if (first.length && first.join(' ') === second.join(' ') &&
+        substantialOverlap(distinctiveWords(aq), distinctiveWords(bq))) return true;
+      if (![aq, bq].every(q => DEFINITION_QUESTION.test(q) && !DEFINITION_OTHER_TASK.test(q))) return false;
+      return substantialOverlap(endpointAnswerWords(key(a), lang), endpointAnswerWords(key(b), lang), 4);
     });
   }
 

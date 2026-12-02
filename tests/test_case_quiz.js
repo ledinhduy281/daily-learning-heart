@@ -198,6 +198,184 @@ assert.ok(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: [correc
   "another question on the same excerpt can test a different reported quantity");
 console.log("December 1 regressions: LAAC anatomy, pooled comparator, null claims and repeated estimate questions: OK");
 
+const [dec02Set] = require("./fixtures/dec02_published_quiz_sets.json");
+const dec02Lesson = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-02-p7-focused");
+const poetGround = CaseQuiz.grounding(dec02Lesson);
+const [poet, repeatedPoet, shorterPoet] = dec02Set.items;
+const poetVerdict = item => CaseQuiz.rejectReason(item, poetGround);
+assert.equal(CaseQuiz.validateCaseSet(dec02Lesson, dec02Set), null);
+assert.equal(poetVerdict(poet), "lesson-terms");
+assert.equal(poetVerdict(repeatedPoet), "lesson-terms");
+assert.ok(CaseQuiz.nearDuplicateCase(poet, repeatedPoet), "same composite definition, despite different wording and distractors");
+const useLessonTerms = s => s.replaceAll("viêm nội tâm mạc", "viêm nội tâm mạc nhiễm khuẩn")
+  .replaceAll("tử vong vì bất kỳ nguyên nhân nào", "tử vong mọi nguyên nhân")
+  .replace(/tử vong do mọi nguyên nhân/gi, "tử vong mọi nguyên nhân")
+  .replaceAll("phẫu thuật tim không dự kiến", "phẫu thuật tim ngoài kế hoạch")
+  .replaceAll("tắc nghẽn có triệu chứng", "thuyên tắc có triệu chứng");
+const groundedPoet = {...poet, stem_vi: useLessonTerms(poet.stem_vi), explanation_vi: useLessonTerms(poet.explanation_vi),
+  options: poet.options.map(o => ({...o, vi: useLessonTerms(o.vi)}))};
+assert.equal(poetVerdict(groundedPoet), "");
+const alternateTerm = s => s.replaceAll("viêm nội tâm mạc nhiễm khuẩn", "viêm nội tâm mạc nhiễm trùng");
+const wrongTerm = {...groundedPoet, stem_vi: alternateTerm(groundedPoet.stem_vi),
+  options: groundedPoet.options.map(o => ({...o, vi: alternateTerm(o.vi)}))};
+assert.equal(poetVerdict(wrongTerm), "lesson-terms", "a known rendering not used in this lesson does not pass");
+const otherLesson = {...dec02Lesson, part1_vi_markdown: "", part2_en_markdown: "", teaching: {
+  en: {summary: "Infective endocarditis"}, vi: {summary: "Viêm nội tâm mạc nhiễm trùng"},
+}};
+assert.equal(CaseQuiz.rejectReason(wrongTerm, CaseQuiz.grounding(otherLesson)), "", "the same term follows another lesson's rendering");
+assert.equal(CaseQuiz.rejectReason(groundedPoet, CaseQuiz.grounding(otherLesson)), "lesson-terms");
+assert.equal(CaseQuiz.rejectReason(wrongTerm, {...poetGround, terms: []}), "", "no attested rendering means no new terminology rejection");
+const comparativePoet = {...groundedPoet,
+  stem_en: groundedPoet.stem_en.replace("response‑tailored versus", "a shorter response‑tailored antibiotic course versus"),
+  stem_vi: groundedPoet.stem_vi.replace("tùy phản ứng", "ngắn hơn tùy phản ứng"),
+};
+assert.equal(poetVerdict(comparativePoet), "comparative");
+const comparativeSource = "The response-tailored antibiotic course was shorter than the standard course.";
+const {quote: poetQuote, ...comparativeFields} = comparativePoet;
+const withComparativeQuote = quote => CaseQuiz.rejectReason({...comparativeFields, quotes: [poetQuote, quote]},
+  {...poetGround, excerpts: [poetQuote, quote]});
+assert.equal(withComparativeQuote(comparativeSource), "", "an explicitly reported comparison on the same course passes");
+assert.equal(withComparativeQuote("Hospital stays were shorter after discharge planning."), "comparative");
+assert.equal(withComparativeQuote("Hospital stays were shorter with antibiotic treatment."), "comparative",
+  "the shared word antibiotic cannot change hospital stays into antibiotic courses");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was studied. Hospital stays were shorter."),
+  "comparative", "the comparison and its subject must occur in the same source sentence");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was not, on average, shorter than the standard course."),
+  "comparative", "negation survives parenthetical punctuation in a source sentence");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was, at no point, shorter than the standard course."),
+  "comparative", "a negative source sentence cannot establish an affirmative comparative");
+assert.equal(poetVerdict({...groundedPoet, explanation_vi: groundedPoet.explanation_vi + " Phác đồ an toàn hơn."}), "comparative");
+const saferCaveats = {
+  en: "The excerpt does not establish a safer treatment.",
+  vi: "Đoạn trích không chứng minh rằng phác đồ an toàn hơn.",
+};
+for (const [lang, caveat] of Object.entries(saferCaveats)) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + caveat}), "",
+    lang + " can disclaim a comparative without asserting it");
+}
+assert.equal(poetVerdict({...groundedPoet,
+  explanation_vi: groundedPoet.explanation_vi + " Đoạn trích không chứng minh an toàn hơn.",
+}), "");
+assert.equal(poetVerdict({...groundedPoet,
+  explanation_en: groundedPoet.explanation_en + " The excerpt does not establish a safer treatment, but the new treatment is safer.",
+  explanation_vi: groundedPoet.explanation_vi + " " + saferCaveats.vi,
+}), "comparative", "a disclaimer does not exempt a second affirmative claim");
+assert.equal(poetVerdict({...groundedPoet,
+  explanation_en: groundedPoet.explanation_en + " " + saferCaveats.en,
+  explanation_vi: groundedPoet.explanation_vi + " Phác đồ an toàn hơn.",
+}), "comparative", "an English disclaimer cannot exempt an affirmative Vietnamese claim");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was not shorter than the standard course."),
+  "comparative", "a negated comparison in the source cannot support an affirmative claim");
+const explicitCaveat = {...groundedPoet,
+  explanation_en: groundedPoet.explanation_en + " The excerpt does not show that the new regimen was safer.",
+  explanation_vi: groundedPoet.explanation_vi + " Đoạn trích không cho thấy phác đồ mới an toàn hơn.",
+};
+assert.equal(poetVerdict(explicitCaveat), "");
+for (const [lang, caveat] of [
+  ["en", "The excerpt does not establish that the regimen was any safer."],
+  ["en", "The excerpt does not demonstrate that the regimen was significantly safer."],
+  ["vi", "Đoạn trích không cho thấy rằng phác đồ an toàn hơn đáng kể."],
+]) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + caveat}), "", caveat);
+}
+assert.equal(poetVerdict({...explicitCaveat,
+  explanation_en: explicitCaveat.explanation_en + " The regimen was significantly safer.",
+}), "claims", "a separate affirmative statistical claim still needs explicit support");
+for (const [lang, explanation, expected] of [
+  ["en", "The excerpt does not show that patients improved, the regimen was safer.", "comparative"],
+  ["en", "The excerpt does not show that patients improved, the regimen was significantly safer.", "claims"],
+  ["en", "The excerpt does not show that patients improved; the regimen was significantly safer.", "claims"],
+  ["en", "The excerpt does not show that patients improved, but the regimen was significantly safer.", "claims"],
+  ["en", "The excerpt does not show that patients improved and the regimen was significantly safer.", "claims"],
+  ["vi", "Đoạn trích không cho thấy, phác đồ an toàn hơn.", "comparative"],
+  ["vi", "Đoạn trích không cho thấy, phác đồ an toàn hơn đáng kể.", "claims"],
+  ["vi", "Đoạn trích không cho thấy người bệnh cải thiện, nhưng phác đồ an toàn hơn đáng kể.", "claims"],
+  ["vi", "Đoạn trích không cho thấy người bệnh cải thiện và phác đồ an toàn hơn đáng kể.", "claims"],
+]) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + explanation}), expected, explanation);
+}
+for (const [lang, finding] of [
+  ["en", "The regimen was not safer."],
+  ["vi", "Phác đồ không an toàn hơn."],
+  ["en", "The excerpt does not show that the shorter regimen was easier."],
+  ["vi", "Đoạn trích không cho thấy phác đồ ngắn hơn dễ dùng hơn."],
+]) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + finding}), "comparative", finding);
+}
+const negatedComparison = {...comparativeFields,
+  stem_en: groundedPoet.stem_en,
+  stem_vi: groundedPoet.stem_vi,
+  explanation_en: groundedPoet.explanation_en + " The response-tailored antibiotic course was not shorter.",
+  explanation_vi: groundedPoet.explanation_vi + " Liệu pháp kháng sinh theo đáp ứng không ngắn hơn.",
+};
+for (const [source, expected] of [[comparativeSource, "comparative"],
+  ["The response-tailored antibiotic course was not shorter than the standard course.", ""]]) {
+  assert.equal(CaseQuiz.rejectReason({...negatedComparison, quotes: [poetQuote, source]},
+    {...poetGround, excerpts: [poetQuote, source]}), expected, source);
+}
+const parentheticalComparison = {...negatedComparison,
+  explanation_en: groundedPoet.explanation_en + " The response-tailored antibiotic course was, on average, shorter.",
+  explanation_vi: groundedPoet.explanation_vi + " Liệu pháp kháng sinh theo đáp ứng, xét trung bình, ngắn hơn.",
+};
+assert.equal(CaseQuiz.rejectReason({...parentheticalComparison, quotes: [poetQuote, comparativeSource]},
+  {...poetGround, excerpts: [poetQuote, comparativeSource]}), "",
+  "parenthetical commas do not separate a comparison from its subject");
+assert.equal(CaseQuiz.rejectReason({...parentheticalComparison,
+  quotes: [poetQuote, "Hospital stays were shorter after discharge planning."]},
+  {...poetGround, excerpts: [poetQuote, "Hospital stays were shorter after discharge planning."]}), "comparative");
+const checkComparative = (lang, claim, source) => {
+  const field = "explanation_" + lang;
+  const quotes = [poetQuote, source];
+  return CaseQuiz.rejectReason({...comparativeFields, stem_en: groundedPoet.stem_en, stem_vi: groundedPoet.stem_vi,
+    [field]: groundedPoet[field] + " " + claim, quotes}, {...poetGround, excerpts: quotes});
+};
+for (const [lang, direct, relative, unrelated] of [
+  ["en", "The response-tailored regimen was safer than standard therapy.",
+    "The response-tailored regimen, which was safer than standard therapy.",
+    "The placebo control, which was safer than standard therapy."],
+  ["vi", "Phác đồ theo đáp ứng an toàn hơn liệu pháp chuẩn.",
+    "Phác đồ theo đáp ứng, vốn an toàn hơn liệu pháp chuẩn.",
+    "Nhóm giả dược, vốn an toàn hơn liệu pháp chuẩn."],
+]) {
+  assert.equal(checkComparative(lang, relative, unrelated), "comparative", lang + " relative pronoun cannot ground a different treatment");
+  assert.equal(checkComparative(lang, direct, relative), "", lang + " source relative clause retains its subject");
+  assert.equal(checkComparative(lang, relative, direct), "", lang + " case relative clause retains its subject");
+}
+for (const [lang, single, combination, relative] of [
+  ["en", "Clopidogrel was safer.", "Aspirin and clopidogrel were safer.", "Aspirin and clopidogrel, which were safer."],
+  ["vi", "Clopidogrel an toàn hơn.", "Aspirin và clopidogrel an toàn hơn.", "Aspirin và clopidogrel, vốn an toàn hơn."],
+  ["en", "Treatment Z was safer.", "Treatment A and Z were safer.", "Treatment A and Z, which were safer."],
+  ["en", "Drug BZ was safer.", "Drug AZ with drug BZ was safer.", "Drug AZ with drug BZ, which was safer."],
+]) {
+  assert.equal(checkComparative(lang, single, relative), "comparative", lang + " combination evidence cannot ground one drug");
+  assert.equal(checkComparative(lang, single, combination), "comparative", lang + " a coordinated subject must not be split");
+  assert.equal(checkComparative(lang, combination, relative), "", lang + " the full combination remains grounded");
+}
+for (const [lang, owner, possessed, source] of [
+  ["en", "Sentinel was safer.", "Sentinel's drug was safer.", "Sentinel, whose drug was safer."],
+  ["vi", "Sentinel an toàn hơn.", "Thuốc của Sentinel an toàn hơn.", "Thuốc của Sentinel, vốn an toàn hơn."],
+]) {
+  assert.equal(checkComparative(lang, owner, source), "comparative", lang + " the owner is not the compared treatment");
+  assert.equal(checkComparative(lang, possessed, source), "comparative", lang + " possessive evidence is not used");
+  assert.equal(checkComparative(lang, owner, source + " " + owner), "", lang + " a separate direct comparison remains usable");
+}
+assert.equal(checkComparative("en", "Sentinel's drug was safer.", "Sentinel's drug was safer."), "comparative",
+  "apostrophe possessives cannot supply comparative evidence");
+assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
+  "a second source quote for context does not make the same definition a new question");
+const timingPoet = {...groundedPoet,
+  stem_en: "A patient asks about the trial. How long after randomization did it assess the primary safety endpoint?",
+  stem_vi: "Bệnh nhân hỏi về thử nghiệm. Tiêu chí an toàn chính được đo bao nhiêu tháng sau phân nhóm?",
+  options: options(["6", "1", "2", "4"]),
+};
+assert.equal(poetVerdict(timingPoet), "");
+assert.equal(CaseQuiz.nearDuplicateCase(groundedPoet, timingPoet), false, "definition and time horizon are different questions");
+console.log("December 2 regressions: lesson terminology, comparatives and repeated endpoint definitions: OK");
+
 const theory = {type: "theory", pmid, quote, answer: "B",
   stem_vi: "Trong STAREE, hazard ratio của biến cố tim mạch chính với atorvastatin là bao nhiêu?",
   stem_en: "In STAREE, what was the hazard ratio for a primary cardiovascular event with atorvastatin?",

@@ -472,9 +472,9 @@ const quiet = () => {};
 
   const mortality = {...pciCase,
     stem_en: "A 66-year-old patient is scheduled for PCI. What is the relative risk for all-cause mortality with imaging guidance compared with angiography?",
-    stem_vi: "Bệnh nhân 66 tuổi được lên kế hoạch PCI. Nguy cơ tương đối về tử vong toàn nguyên khi hướng dẫn bằng hình ảnh nội mạch so với chụp mạch là bao nhiêu?",
+    stem_vi: "Bệnh nhân 66 tuổi được lên kế hoạch PCI. Nguy cơ tương đối về tử vong do mọi nguyên nhân khi hướng dẫn bằng hình ảnh nội mạch so với chụp mạch là bao nhiêu?",
     explanation_en: "The meta-analysis reports a relative risk of 0.82 for all-cause mortality with imaging guidance.",
-    explanation_vi: "Phân tích gộp báo cáo nguy cơ tương đối 0,82 cho tử vong toàn nguyên khi hướng dẫn bằng hình ảnh nội mạch.",
+    explanation_vi: "Phân tích gộp báo cáo nguy cơ tương đối 0,82 cho tử vong do mọi nguyên nhân khi hướng dẫn bằng hình ảnh nội mạch.",
     options: [
       {en: "RR 0.82", vi: "RR 0.82"}, {en: "RR 0.95", vi: "RR 0.95"},
       {en: "RR 1.00", vi: "RR 1.00"}, {en: "No difference", vi: "Không có sự khác biệt"},
@@ -828,6 +828,7 @@ const quiet = () => {};
   }
   console.log("Groq daily limit: switch both stages once, record pack provenance, and preserve completed packs if both models cap out: OK");
   const thirdModel = "qwen/qwen3.8-27b";
+  const generationHeadroom = 7000;
   const primaryWithHeaders = fakeGroq([], 480), third = fakeGroq([], 490);
   const quotaCalls = [], quotaLogs = [];
   assert.equal(await main({root, env: rerunEnv, date, log: m => quotaLogs.push(m),
@@ -848,7 +849,7 @@ const quiet = () => {};
         "x-ratelimit-remaining-tokens": "8000", "x-ratelimit-reset-tokens": "1ms",
         "x-ratelimit-remaining-requests": primaryWithHeaders.calls.length === 2 ? "1" : "41",
         "x-ratelimit-reset-requests": "23h59m",
-        "x-ratelimit-remaining-tokens-day": String([4500, 6500, 1000][primaryWithHeaders.calls.length - 1]),
+        "x-ratelimit-remaining-tokens-day": String([4500, generationHeadroom, 1000][primaryWithHeaders.calls.length - 1]),
         "x-ratelimit-reset-tokens-day": "23h",
         "x-ratelimit-remaining-requests-minute": "5", "x-ratelimit-reset-requests-minute": "57s",
       })};
@@ -856,7 +857,7 @@ const quiet = () => {};
   }), 3);
   assert.deepEqual(quotaCalls, [primaryModel, primaryModel, primaryModel, fallbackModel, thirdModel, thirdModel, thirdModel, thirdModel]);
   assert.deepEqual(primaryWithHeaders.calls.map(call => call.mode), ["generate", "solve", "generate"]);
-  assert.ok(primaryWithHeaders.calls[2].estimated < 6500, "daily balance covers the generation request alone");
+  assert.ok(primaryWithHeaders.calls[2].estimated < generationHeadroom, "daily balance covers the generation request alone");
   assert.deepEqual(Array.from(read()[id], set => set.model), [primaryModel, thirdModel, thirdModel]);
   assert.match(quotaLogs.join("\n"), /Groq re-solve skipped for openai\/gpt-oss-120b: known daily quota cannot cover the request/);
   const loggedQuota = quotaLogs.find(m => m.includes("rate limits:") && m.includes(primaryModel));
