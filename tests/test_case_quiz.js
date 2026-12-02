@@ -327,6 +327,24 @@ assert.equal(CaseQuiz.rejectReason({...parentheticalComparison, quotes: [poetQuo
 assert.equal(CaseQuiz.rejectReason({...parentheticalComparison,
   quotes: [poetQuote, "Hospital stays were shorter after discharge planning."]},
   {...poetGround, excerpts: [poetQuote, "Hospital stays were shorter after discharge planning."]}), "comparative");
+for (const [lang, direct, relative, unrelated] of [
+  ["en", "The response-tailored regimen was safer than standard therapy.",
+    "The response-tailored regimen, which was safer than standard therapy.",
+    "The placebo control, which was safer than standard therapy."],
+  ["vi", "Phác đồ theo đáp ứng an toàn hơn liệu pháp chuẩn.",
+    "Phác đồ theo đáp ứng, vốn an toàn hơn liệu pháp chuẩn.",
+    "Nhóm giả dược, vốn an toàn hơn liệu pháp chuẩn."],
+]) {
+  const field = "explanation_" + lang;
+  const checkRelative = (claim, source) => {
+    const quotes = [poetQuote, source];
+    return CaseQuiz.rejectReason({...comparativeFields, stem_en: groundedPoet.stem_en, stem_vi: groundedPoet.stem_vi,
+      [field]: groundedPoet[field] + " " + claim, quotes}, {...poetGround, excerpts: quotes});
+  };
+  assert.equal(checkRelative(relative, unrelated), "comparative", lang + " relative pronoun cannot ground a different treatment");
+  assert.equal(checkRelative(direct, relative), "", lang + " source relative clause retains its subject");
+  assert.equal(checkRelative(relative, direct), "", lang + " case relative clause retains its subject");
+}
 assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
   "a second source quote for context does not make the same definition a new question");
 const timingPoet = {...groundedPoet,
