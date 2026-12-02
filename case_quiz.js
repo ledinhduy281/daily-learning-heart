@@ -572,6 +572,7 @@ const CaseQuiz = (() => {
     ['less effective', 'kem hieu qua hon|it hieu qua hon'],
   ].map(([en, vi]) => ({en: wholeWords(en, 'g'), vi: wholeWords(vi, 'g')}));
   const COMPARATIVE_SENTENCE = /[!?\r\n]|\.(?!\d)/;
+  const POSSESSIVE_COMPARATIVE_SENTENCE = /\bwhose\b|\p{L}['’]s\b|\bs['’](?=\s)|(?<!\p{L})của(?!\p{L})/iu;
   const NEW_COMPARATIVE_CLAUSE = {
     en: /(?:,\s*(?:and\s+)?|(?<=\b(?:show|establish|prove|demonstrate)\b[^,;]*)\band\s+)(?!(?:which|that|who|whom|whose)\b)(?=(?:[\p{L}\p{N}'’–-]+\s+){1,8}(?:is|are|was|were|would be|could be|may be|seems?|appears?|became|remained)\b)/iu,
     vi: /(?:,\s*(?:và\s+)?|(?<=(?<!\p{L})(?:cho thấy|chứng minh)(?!\p{L})[^,;]*)(?<!\p{L})và\s+)(?!(?:mà|vốn)(?!\p{L}))(?=(?:[\p{L}\p{N}–-]+\s+){1,10}(?:là|đã|được|không|ngắn hơn|dài hơn|tốt hơn|kém hơn|xấu hơn|an toàn hơn|hiệu quả hơn|có lợi hơn)(?!\p{L}))/iu,
@@ -594,11 +595,12 @@ const CaseQuiz = (() => {
   };
   const SENTENCE_NEGATION = /\b(?:not|no|never|cannot|(?:isn|aren|wasn|weren|doesn|didn|don|couldn|can) t|khong|chua)\b/;
   const RELATIVE_SUBJECT = {en: /\b(?:which|that|who)$/, vi: /\b(?:ma|von)(?: (?:da|dang|la|duoc))*$/};
-  const SUBJECT_STOP = new Set(('a an the this that these those which who whom whose they them their she her his its you your but ' +
+  const SUBJECT_STOP = new Set(('a an the this that these those which who whom whose i it we us he me my our no by to of at on in is as be do ' +
+    'they them their she her his its you your but ' +
     'was were has have had been being with from than patient patients study trial group groups participants average overall ' +
     'mot cac nhung phac benh nhan von nay kia cua voi trong bang duoc rang').split(' '));
   const SUBJECT_COORDINATOR = /^(?:and|or|va|hoac)$/;
-  const SUBJECT_END = /\b(?:than|versus|vs|with|after|before|during|within|compared|is|are|was|were|so voi|trong|sau|truoc)\b/;
+  const SUBJECT_END = /\b(?:than|versus|vs|after|before|during|within|compared|is|are|was|were|so voi|trong|sau|truoc)\b/;
 
   function withoutComparativeDegree(prefix, lang) {
     while (COMPARATIVE_DEGREE[lang].test(prefix)) prefix = prefix.replace(COMPARATIVE_DEGREE[lang], '').trimEnd();
@@ -636,15 +638,15 @@ const CaseQuiz = (() => {
     const following = suffix.split(SUBJECT_END)[0].trim();
     const subject = (predicate ? before.slice(0, predicate.index) : before).trimEnd();
     const relative = subject.match(RELATIVE_SUBJECT[lang]);
-    const preceding = (relative ? subject.slice(0, relative.index).split(SUBJECT_END).at(-1) : subject)
+    const preceding = (relative ? subject.slice(0, relative.index) : subject)
       .split(/\b(?:that|whether|but|however|whereas|nhung|tuy nhien|rang)\b/).at(-1).trim();
     const phrase = !relative && !predicate && lang === 'en' && following ? following : preceding;
-    return phrase.split(' ').filter(word => !SUBJECT_STOP.has(word) &&
-      (word.length > 2 || /^[b-z0-9]$/.test(word) || SUBJECT_COORDINATOR.test(word)));
+    return phrase.split(' ').filter(word => word && !SUBJECT_STOP.has(word));
   }
 
-  function comparisons(value, lang, pattern) {
+  function comparisons(value, lang, pattern, cited = false) {
     return value.split(COMPARATIVE_SENTENCE).flatMap(sentence => {
+      if (cited && POSSESSIVE_COMPARATIVE_SENTENCE.test(sentence.normalize('NFC'))) return [];
       const sentenceNegated = SENTENCE_NEGATION.test(claimText(sentence)[lang]);
       return comparativeClauses(sentence, lang).map(clause => claimText(clause)[lang]).flatMap(words =>
         [...words.matchAll(pattern)].flatMap(match => {
@@ -666,7 +668,7 @@ const CaseQuiz = (() => {
     const quotes = citedExcerpts(item);
     return COMPARATIVES.some(patterns => {
       const cited = Object.fromEntries(CLAIM_LANGUAGES.map(lang =>
-        [lang, quotes.flatMap(quote => comparisons(quote, lang, patterns[lang]))]));
+        [lang, quotes.flatMap(quote => comparisons(quote, lang, patterns[lang], true))]));
       const supported = (claim, lang) => cited[lang].some(source => source.negated === claim.negated &&
         (claim.negated || !source.sentenceNegated) && sameComparativeSubject(claim.subject, source.subject));
       return fields.some(field => {

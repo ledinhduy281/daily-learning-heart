@@ -349,11 +349,22 @@ for (const [lang, single, combination, relative] of [
   ["en", "Clopidogrel was safer.", "Aspirin and clopidogrel were safer.", "Aspirin and clopidogrel, which were safer."],
   ["vi", "Clopidogrel an toàn hơn.", "Aspirin và clopidogrel an toàn hơn.", "Aspirin và clopidogrel, vốn an toàn hơn."],
   ["en", "Treatment Z was safer.", "Treatment A and Z were safer.", "Treatment A and Z, which were safer."],
+  ["en", "Drug BZ was safer.", "Drug AZ with drug BZ was safer.", "Drug AZ with drug BZ, which was safer."],
 ]) {
   assert.equal(checkComparative(lang, single, relative), "comparative", lang + " combination evidence cannot ground one drug");
   assert.equal(checkComparative(lang, single, combination), "comparative", lang + " a coordinated subject must not be split");
   assert.equal(checkComparative(lang, combination, relative), "", lang + " the full combination remains grounded");
 }
+for (const [lang, owner, possessed, source] of [
+  ["en", "Sentinel was safer.", "Sentinel's drug was safer.", "Sentinel, whose drug was safer."],
+  ["vi", "Sentinel an toàn hơn.", "Thuốc của Sentinel an toàn hơn.", "Thuốc của Sentinel, vốn an toàn hơn."],
+]) {
+  assert.equal(checkComparative(lang, owner, source), "comparative", lang + " the owner is not the compared treatment");
+  assert.equal(checkComparative(lang, possessed, source), "comparative", lang + " possessive evidence is not used");
+  assert.equal(checkComparative(lang, owner, source + " " + owner), "", lang + " a separate direct comparison remains usable");
+}
+assert.equal(checkComparative("en", "Sentinel's drug was safer.", "Sentinel's drug was safer."), "comparative",
+  "apostrophe possessives cannot supply comparative evidence");
 assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
   "a second source quote for context does not make the same definition a new question");
 const timingPoet = {...groundedPoet,
