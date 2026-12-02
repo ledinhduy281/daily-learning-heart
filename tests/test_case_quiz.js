@@ -236,6 +236,14 @@ const withComparativeQuote = quote => CaseQuiz.rejectReason({...comparativeField
   {...poetGround, excerpts: [poetQuote, quote]});
 assert.equal(withComparativeQuote(comparativeSource), "", "an explicitly reported comparison on the same course passes");
 assert.equal(withComparativeQuote("Hospital stays were shorter after discharge planning."), "comparative");
+assert.equal(withComparativeQuote("Hospital stays were shorter with antibiotic treatment."), "comparative",
+  "the shared word antibiotic cannot change hospital stays into antibiotic courses");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was studied. Hospital stays were shorter."),
+  "comparative", "the comparison and its subject must occur in the same source sentence");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was not, on average, shorter than the standard course."),
+  "comparative", "negation survives parenthetical punctuation in a source sentence");
+assert.equal(withComparativeQuote("The response-tailored antibiotic course was, at no point, shorter than the standard course."),
+  "comparative", "a negative source sentence cannot establish an affirmative comparative");
 assert.equal(poetVerdict({...groundedPoet, explanation_vi: groundedPoet.explanation_vi + " Phác đồ an toàn hơn."}), "comparative");
 const saferCaveats = {
   en: "The excerpt does not establish a safer treatment.",
@@ -264,6 +272,17 @@ const explicitCaveat = {...groundedPoet,
   explanation_vi: groundedPoet.explanation_vi + " Đoạn trích không cho thấy phác đồ mới an toàn hơn.",
 };
 assert.equal(poetVerdict(explicitCaveat), "");
+for (const [lang, caveat] of [
+  ["en", "The excerpt does not establish that the regimen was any safer."],
+  ["en", "The excerpt does not demonstrate that the regimen was significantly safer."],
+  ["vi", "Đoạn trích không cho thấy rằng phác đồ an toàn hơn đáng kể."],
+]) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + caveat}), "", caveat);
+}
+assert.equal(poetVerdict({...explicitCaveat,
+  explanation_en: explicitCaveat.explanation_en + " The regimen was significantly safer.",
+}), "claims", "a separate affirmative statistical claim still needs explicit support");
 for (const [lang, finding] of [
   ["en", "The regimen was not safer."],
   ["vi", "Phác đồ không an toàn hơn."],
