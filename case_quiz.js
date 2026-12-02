@@ -569,7 +569,6 @@ const CaseQuiz = (() => {
     ['less effective', 'kem hieu qua hon|it hieu qua hon'],
   ].map(([en, vi]) => ({en: wholeWords(en, 'g'), vi: wholeWords(vi, 'g')}));
   const COMPARISON_CONTEXT_SKIP = new Set('than with from were that this which those patients study trial group groups participants'.split(' '));
-  const COMPARATIVE_CLAUSE = new RegExp(SIGNIFICANCE_CLAUSE.source + '|,(?!\\d)', SIGNIFICANCE_CLAUSE.flags);
   const COMPARATIVE_DISCLAIMER = {
     en: /(?:^| )(?:not|cannot|can not|(?:doesn|didn|don|couldn|can) t) (?:by itself )?(?:establish|prove|demonstrate|show|conclude|infer|mean|imply|support)(?: that(?: (?!and\b|or\b|nor\b)\w+){1,6} (?:is|are|was|were|would be|could be)| (?:a|an|the))?$/,
     vi: /(?:^| )(?:khong|chua) (?:the )?(?:chung minh|chung to|cho thay|ket luan|suy ra|ham y|co nghia)(?: rang| la)?(?: (?:phac do|lieu phap|thuoc|dieu tri)(?: nay| moi)?(?: la)?)?$/,
@@ -586,17 +585,17 @@ const CaseQuiz = (() => {
   }
 
   function comparisonContexts(value, lang, pattern) {
-    return value.split(COMPARATIVE_CLAUSE).flatMap(clause => {
-      const words = claimText(clause)[lang];
-      return [...words.matchAll(pattern)].flatMap(match => {
+    return value.split(SIGNIFICANCE_CLAUSE).flatMap(clause => {
+      const segments = clause.split(/,(?!\d)/).map(segment => claimText(segment)[lang]);
+      return segments.flatMap((words, index) => [...words.matchAll(pattern)].flatMap(match => {
         const prefix = words.slice(0, match.index).trimEnd();
         const suffix = words.slice(match.index + match[0].length).trim();
         if (disclaimsComparison(prefix, suffix, lang)) return [];
-        const before = prefix.split(' ').slice(-4);
-        const after = suffix.split(' ').slice(0, 4);
+        const before = [...segments.slice(0, index), prefix].join(' ').trim().split(' ').slice(-4);
+        const after = [suffix, ...segments.slice(index + 1)].join(' ').trim().split(' ').slice(0, 4);
         const context = [...before, ...after].filter(word => word.length > 3 && !COMPARISON_CONTEXT_SKIP.has(word));
         return [{context, negated: NEGATED_COMPARATIVE[lang].test(prefix)}];
-      });
+      }));
     });
   }
 

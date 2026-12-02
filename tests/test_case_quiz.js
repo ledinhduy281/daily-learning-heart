@@ -284,6 +284,16 @@ for (const [source, expected] of [[comparativeSource, "comparative"],
   assert.equal(CaseQuiz.rejectReason({...negatedComparison, quotes: [poetQuote, source]},
     {...poetGround, excerpts: [poetQuote, source]}), expected, source);
 }
+const parentheticalComparison = {...negatedComparison,
+  explanation_en: groundedPoet.explanation_en + " The response-tailored antibiotic course was, on average, shorter.",
+  explanation_vi: groundedPoet.explanation_vi + " Liệu pháp kháng sinh theo đáp ứng, xét trung bình, ngắn hơn.",
+};
+assert.equal(CaseQuiz.rejectReason({...parentheticalComparison, quotes: [poetQuote, comparativeSource]},
+  {...poetGround, excerpts: [poetQuote, comparativeSource]}), "",
+  "parenthetical commas do not separate a comparison from its subject");
+assert.equal(CaseQuiz.rejectReason({...parentheticalComparison,
+  quotes: [poetQuote, "Hospital stays were shorter after discharge planning."]},
+  {...poetGround, excerpts: [poetQuote, "Hospital stays were shorter after discharge planning."]}), "comparative");
 assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
   "a second source quote for context does not make the same definition a new question");
 const timingPoet = {...groundedPoet,
