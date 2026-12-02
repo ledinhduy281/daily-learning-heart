@@ -67,7 +67,7 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '', sourceU
     'Use huyết khối trong stent chắc chắn/có thể for definite/probable stent thrombosis; keep DOAC or use thuốc chống đông đường uống trực tiếp. Claim statistical significance only when the excerpt explicitly states it, not from a CI. ' +
     'For PCI, target lesion failure (thất bại tổn thương đích), target lesion revascularization (tái thông tổn thương đích), and target vessel revascularization (tái thông mạch đích) are distinct. Translate angiography guidance as hướng dẫn bằng chụp mạch and intracoronary imaging guidance as hướng dẫn bằng hình ảnh nội mạch. Never invent a dose. ' +
     'Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. Preserve the exact named effect measure; if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR, in both languages. ' +
-    'Do not repeat a prior stem. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
+    'Do not repeat stems, endpoint definitions or estimates across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
     'Provide exactly 4 options. Do not prefix or mention option letters in option text or explanations (never say "Answer A"); only the answer field has the letter. Require one defensible answer. ' +
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
     'Lab concentrations such as mmol/L, mg/dL, and mEq/L are not doses. Fictional patient lab values in a stem do not need a regimen citation, but study thresholds must be supported by a cited excerpt. ' +
@@ -461,7 +461,7 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
           candidate = orderedCitations(candidate);
           reason = CaseQuiz.rejectReason(candidate, groundFor(candidate, ground));
         }
-        if (['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint'].includes(reason)) {
+        if (['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative'].includes(reason)) {
           const completed = completeCitation(candidate, ground);
           if (completed) { candidate = completed; reason = ''; }
         }
@@ -505,8 +505,10 @@ async function buildSets(lesson, existing, options) {
   const excerpts = ground.excerpts.slice(0, 8);
   const examples = sourceExamples(excerpts);
   const citation = ground.source_url ? ground.citation : `PMID ${ground.pmid}`;
+  const terms = [...new Set(ground.terms.flatMap(term => term.renderings.map(({vi}) => vi)))];
   const header = `SOURCE (${citation}, ${ground.kind}): ${ground.title}\nEXCERPTS:\n` +
-    excerpts.map((e, i) => `[${i + 1}] ${e}`).join('\n');
+    excerpts.map((e, i) => `[${i + 1}] ${e}`).join('\n') +
+    (terms.length ? `\nUse the lesson's Vietnamese terms wherever applicable: ${terms.join('; ')}.` : '');
   const sets = existing.slice(), reasons = {};
   const seen = Object.fromEntries(['en', 'vi'].map(l => [l, new Set(sets.flatMap(s => s.items.map(i => stemKey(i['stem_' + l]))))]));
   let modelIndex = 0;

@@ -198,6 +198,56 @@ assert.ok(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: [correc
   "another question on the same excerpt can test a different reported quantity");
 console.log("December 1 regressions: LAAC anatomy, pooled comparator, null claims and repeated estimate questions: OK");
 
+const [dec02Set] = require("./fixtures/dec02_published_quiz_sets.json");
+const dec02Lesson = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-02-p7-focused");
+const poetGround = CaseQuiz.grounding(dec02Lesson);
+const [poet, repeatedPoet, shorterPoet] = dec02Set.items;
+const poetVerdict = item => CaseQuiz.rejectReason(item, poetGround);
+assert.equal(CaseQuiz.validateCaseSet(dec02Lesson, dec02Set), null);
+assert.equal(poetVerdict(poet), "lesson-terms");
+assert.equal(poetVerdict(repeatedPoet), "lesson-terms");
+assert.ok(CaseQuiz.nearDuplicateCase(poet, repeatedPoet), "same composite definition, despite different wording and distractors");
+const useLessonTerms = s => s.replaceAll("viêm nội tâm mạc", "viêm nội tâm mạc nhiễm khuẩn")
+  .replaceAll("tử vong vì bất kỳ nguyên nhân nào", "tử vong mọi nguyên nhân")
+  .replace(/tử vong do mọi nguyên nhân/gi, "tử vong mọi nguyên nhân")
+  .replaceAll("phẫu thuật tim không dự kiến", "phẫu thuật tim ngoài kế hoạch")
+  .replaceAll("tắc nghẽn có triệu chứng", "thuyên tắc có triệu chứng");
+const groundedPoet = {...poet, stem_vi: useLessonTerms(poet.stem_vi), explanation_vi: useLessonTerms(poet.explanation_vi),
+  options: poet.options.map(o => ({...o, vi: useLessonTerms(o.vi)}))};
+assert.equal(poetVerdict(groundedPoet), "");
+const alternateTerm = s => s.replaceAll("viêm nội tâm mạc nhiễm khuẩn", "viêm nội tâm mạc nhiễm trùng");
+const wrongTerm = {...groundedPoet, stem_vi: alternateTerm(groundedPoet.stem_vi),
+  options: groundedPoet.options.map(o => ({...o, vi: alternateTerm(o.vi)}))};
+assert.equal(poetVerdict(wrongTerm), "lesson-terms", "a known rendering not used in this lesson does not pass");
+const otherLesson = {...dec02Lesson, part1_vi_markdown: "", part2_en_markdown: "", teaching: {
+  en: {summary: "Infective endocarditis"}, vi: {summary: "Viêm nội tâm mạc nhiễm trùng"},
+}};
+assert.equal(CaseQuiz.rejectReason(wrongTerm, CaseQuiz.grounding(otherLesson)), "", "the same term follows another lesson's rendering");
+assert.equal(CaseQuiz.rejectReason(groundedPoet, CaseQuiz.grounding(otherLesson)), "lesson-terms");
+assert.equal(CaseQuiz.rejectReason(wrongTerm, {...poetGround, terms: []}), "", "no attested rendering means no new terminology rejection");
+const comparativePoet = {...groundedPoet,
+  stem_en: groundedPoet.stem_en.replace("response‑tailored versus", "a shorter response‑tailored antibiotic course versus"),
+  stem_vi: groundedPoet.stem_vi.replace("tùy phản ứng", "ngắn hơn tùy phản ứng"),
+};
+assert.equal(poetVerdict(comparativePoet), "comparative");
+const comparativeSource = "The response-tailored antibiotic course was shorter than the standard course.";
+const {quote: poetQuote, ...comparativeFields} = comparativePoet;
+const withComparativeQuote = quote => CaseQuiz.rejectReason({...comparativeFields, quotes: [poetQuote, quote]},
+  {...poetGround, excerpts: [poetQuote, quote]});
+assert.equal(withComparativeQuote(comparativeSource), "", "an explicitly reported comparison on the same course passes");
+assert.equal(withComparativeQuote("Hospital stays were shorter after discharge planning."), "comparative");
+assert.equal(poetVerdict({...groundedPoet, explanation_vi: groundedPoet.explanation_vi + " Phác đồ an toàn hơn."}), "comparative");
+assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
+  "a second source quote for context does not make the same definition a new question");
+const timingPoet = {...groundedPoet,
+  stem_en: "A patient asks about the trial. How long after randomization did it assess the primary safety endpoint?",
+  stem_vi: "Bệnh nhân hỏi về thử nghiệm. Tiêu chí an toàn chính được đo bao nhiêu tháng sau phân nhóm?",
+  options: options(["6", "1", "2", "4"]),
+};
+assert.equal(poetVerdict(timingPoet), "");
+assert.equal(CaseQuiz.nearDuplicateCase(groundedPoet, timingPoet), false, "definition and time horizon are different questions");
+console.log("December 2 regressions: lesson terminology, comparatives and repeated endpoint definitions: OK");
+
 const theory = {type: "theory", pmid, quote, answer: "B",
   stem_vi: "Trong STAREE, hazard ratio của biến cố tim mạch chính với atorvastatin là bao nhiêu?",
   stem_en: "In STAREE, what was the hazard ratio for a primary cardiovascular event with atorvastatin?",
