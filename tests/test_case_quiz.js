@@ -259,6 +259,31 @@ assert.equal(poetVerdict({...groundedPoet,
 }), "comparative", "an English disclaimer cannot exempt an affirmative Vietnamese claim");
 assert.equal(withComparativeQuote("The response-tailored antibiotic course was not shorter than the standard course."),
   "comparative", "a negated comparison in the source cannot support an affirmative claim");
+const explicitCaveat = {...groundedPoet,
+  explanation_en: groundedPoet.explanation_en + " The excerpt does not show that the new regimen was safer.",
+  explanation_vi: groundedPoet.explanation_vi + " Đoạn trích không cho thấy phác đồ mới an toàn hơn.",
+};
+assert.equal(poetVerdict(explicitCaveat), "");
+for (const [lang, finding] of [
+  ["en", "The regimen was not safer."],
+  ["vi", "Phác đồ không an toàn hơn."],
+  ["en", "The excerpt does not show that the shorter regimen was easier."],
+  ["vi", "Đoạn trích không cho thấy phác đồ ngắn hơn dễ dùng hơn."],
+]) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + finding}), "comparative", finding);
+}
+const negatedComparison = {...comparativeFields,
+  stem_en: groundedPoet.stem_en,
+  stem_vi: groundedPoet.stem_vi,
+  explanation_en: groundedPoet.explanation_en + " The response-tailored antibiotic course was not shorter.",
+  explanation_vi: groundedPoet.explanation_vi + " Liệu pháp kháng sinh theo đáp ứng không ngắn hơn.",
+};
+for (const [source, expected] of [[comparativeSource, "comparative"],
+  ["The response-tailored antibiotic course was not shorter than the standard course.", ""]]) {
+  assert.equal(CaseQuiz.rejectReason({...negatedComparison, quotes: [poetQuote, source]},
+    {...poetGround, excerpts: [poetQuote, source]}), expected, source);
+}
 assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
   "a second source quote for context does not make the same definition a new question");
 const timingPoet = {...groundedPoet,

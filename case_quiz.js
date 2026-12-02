@@ -571,19 +571,31 @@ const CaseQuiz = (() => {
   const COMPARISON_CONTEXT_SKIP = new Set('than with from were that this which those patients study trial group groups participants'.split(' '));
   const COMPARATIVE_CLAUSE = new RegExp(SIGNIFICANCE_CLAUSE.source + '|,(?!\\d)', SIGNIFICANCE_CLAUSE.flags);
   const COMPARATIVE_DISCLAIMER = {
-    en: /(?:^| )(?:(?:not|never|no)(?: (?:a|an|the))?|(?:not|cannot|can not|(?:doesn|didn|don|couldn|can) t) (?:by itself )?(?:establish|prove|demonstrate|show|conclude|infer|mean|imply|support)(?: that(?:(?: (?!and\b|or\b|nor\b)\w+){0,6})?)?(?: (?:a|an|the))?)$/,
-    vi: /(?:^| )(?:(?:khong|chua)(?: (?:phai|la|mot))*|(?:khong|chua) (?:the )?(?:chung minh|chung to|cho thay|ket luan|suy ra|ham y|co nghia)(?: rang| la)?(?: (?:phac do|lieu phap|thuoc|dieu tri)(?: nay| moi)?(?: la)?)?(?: mot)?)$/,
+    en: /(?:^| )(?:not|cannot|can not|(?:doesn|didn|don|couldn|can) t) (?:by itself )?(?:establish|prove|demonstrate|show|conclude|infer|mean|imply|support)(?: that(?: (?!and\b|or\b|nor\b)\w+){1,6} (?:is|are|was|were|would be|could be)| (?:a|an|the))?$/,
+    vi: /(?:^| )(?:khong|chua) (?:the )?(?:chung minh|chung to|cho thay|ket luan|suy ra|ham y|co nghia)(?: rang| la)?(?: (?:phac do|lieu phap|thuoc|dieu tri)(?: nay| moi)?(?: la)?)?$/,
   };
+  const NEGATED_COMPARATIVE = {
+    en: /(?:^| )(?:not|never|no|(?:isn|aren|wasn|weren) t)(?: (?:a|an|the))?$/,
+    vi: /(?:^| )(?:khong|chua)(?: (?:phai|la|mot))*$/,
+  };
+  function disclaimsComparison(prefix, suffix, lang) {
+    if (!COMPARATIVE_DISCLAIMER[lang].test(prefix)) return false;
+    return lang === 'en'
+      ? /\b(?:is|are|was|were|would be|could be)$/.test(prefix) || !/\b(?:is|are|was|were|would be|could be)\b/.test(suffix)
+      : /^(?:$|so (?:voi|sanh voi) |trong )/.test(suffix);
+  }
 
   function comparisonContexts(value, lang, pattern) {
     return value.split(COMPARATIVE_CLAUSE).flatMap(clause => {
       const words = claimText(clause)[lang];
       return [...words.matchAll(pattern)].flatMap(match => {
         const prefix = words.slice(0, match.index).trimEnd();
-        if (COMPARATIVE_DISCLAIMER[lang].test(prefix)) return [];
+        const suffix = words.slice(match.index + match[0].length).trim();
+        if (disclaimsComparison(prefix, suffix, lang)) return [];
         const before = prefix.split(' ').slice(-4);
-        const after = words.slice(match.index + match[0].length).trim().split(' ').slice(0, 4);
-        return [[...before, ...after].filter(word => word.length > 3 && !COMPARISON_CONTEXT_SKIP.has(word))];
+        const after = suffix.split(' ').slice(0, 4);
+        const context = [...before, ...after].filter(word => word.length > 3 && !COMPARISON_CONTEXT_SKIP.has(word));
+        return [{context, negated: NEGATED_COMPARATIVE[lang].test(prefix)}];
       });
     });
   }
@@ -593,9 +605,11 @@ const CaseQuiz = (() => {
     const quotes = citedExcerpts(item);
     return COMPARATIVES.some(({en, vi}) => fields.some(field => {
       const claims = comparisonContexts(field.en, 'en', en);
-      if (!claims.length) return comparisonContexts(field.vi, 'vi', vi).length > 0;
+      const translated = comparisonContexts(field.vi, 'vi', vi);
+      if (translated.some(claim => !claims.some(original => original.negated === claim.negated))) return true;
       const evidence = quotes.flatMap(quote => comparisonContexts(quote, 'en', en));
-      return claims.some(words => !evidence.some(source => words.some(word => source.includes(word))));
+      return claims.some(({context, negated}) => !evidence.some(source =>
+        source.negated === negated && context.some(word => source.context.includes(word))));
     }));
   }
   function withoutVignetteBaseline(clause, lang) {
