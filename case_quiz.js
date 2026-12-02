@@ -206,22 +206,24 @@ const CaseQuiz = (() => {
     return found;
   }
 
-  function significancePolarity(words, lang) {
-    words = withoutDisclaimedComparativeSignificance(words, lang);
+  function significancePolarity(clause, lang) {
     const [positive, negative] = SIGNIFICANCE[lang];
-    return [positive.test(words.replace(new RegExp(negative.source, 'g'), ' ')), negative.test(words)];
+    const parts = comparativeClauses(clause, lang)
+      .map(part => withoutDisclaimedComparativeSignificance(claimText(part)[lang], lang));
+    return [parts.some(words => positive.test(words.replace(new RegExp(negative.source, 'g'), ' '))),
+      parts.some(words => negative.test(words))];
   }
 
   function unsupportedSignificance(item, key, evidence) {
     const cited = citedExcerpts(item).flatMap(quote => quote.split(SIGNIFICANCE_CLAUSE))
-      .map(claimText).map(words => ({endpoints: significanceEndpoints(words, 'en'), polarity: significancePolarity(words.en, 'en')}));
+      .map(clause => ({endpoints: significanceEndpoints(claimText(clause), 'en'), polarity: significancePolarity(clause, 'en')}));
     return CLAIM_LANGUAGES.some(lang => {
       const context = [key[lang], item['stem_' + lang], item['explanation_' + lang]]
         .map(value => significanceEndpoints(claimText(value), lang)).find(endpoints => endpoints.size);
-      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).map(claimText).some(words => {
-        const polarities = significancePolarity(words[lang], lang);
+      return evidence.some(field => field[lang].split(SIGNIFICANCE_CLAUSE).some(clause => {
+        const polarities = significancePolarity(clause, lang);
         if (!polarities.some(Boolean)) return false;
-        const named = significanceEndpoints(words, lang);
+        const named = significanceEndpoints(claimText(clause), lang);
         const endpoints = named.size ? named : context?.size === 1 ? context : null;
         return polarities.some((claimed, index) => claimed &&
           (!endpoints || !cited.some(q => sameSet(q.endpoints, endpoints) && q.polarity[index])));
@@ -570,6 +572,13 @@ const CaseQuiz = (() => {
     ['less effective', 'kem hieu qua hon|it hieu qua hon'],
   ].map(([en, vi]) => ({en: wholeWords(en, 'g'), vi: wholeWords(vi, 'g')}));
   const COMPARATIVE_SENTENCE = /[!?\r\n]|\.(?!\d)/;
+  const NEW_COMPARATIVE_CLAUSE = {
+    en: /(?:,\s*(?:and\s+)?|\band\s+)(?=(?:[\p{L}\p{N}'’–-]+\s+){1,8}(?:is|are|was|were|would be|could be|may be|seems?|appears?|became|remained)\b)/iu,
+    vi: /(?:,\s*(?:và\s+)?|(?<!\p{L})và\s+)(?=(?:[\p{L}\p{N}–-]+\s+){1,10}(?:là|đã|được|không|ngắn hơn|dài hơn|tốt hơn|kém hơn|xấu hơn|an toàn hơn|hiệu quả hơn|có lợi hơn)(?!\p{L}))/iu,
+  };
+  function comparativeClauses(value, lang) {
+    return value.split(SIGNIFICANCE_CLAUSE).flatMap(clause => clause.split(NEW_COMPARATIVE_CLAUSE[lang]));
+  }
   const COMPARATIVE_DEGREE = {
     en: /\b(?:any|more|significantly|meaningfully|materially|on average|overall)$/,
     vi: /\b(?:dang ke|nhieu|xet trung binh|trung binh|nhin chung)$/,
@@ -631,7 +640,7 @@ const CaseQuiz = (() => {
   function comparisons(value, lang, pattern) {
     return value.split(COMPARATIVE_SENTENCE).flatMap(sentence => {
       const sentenceNegated = SENTENCE_NEGATION.test(claimText(sentence)[lang]);
-      return sentence.split(SIGNIFICANCE_CLAUSE).map(clause => claimText(clause)[lang]).flatMap(words =>
+      return comparativeClauses(sentence, lang).map(clause => claimText(clause)[lang]).flatMap(words =>
         [...words.matchAll(pattern)].flatMap(match => {
           const prefix = withoutComparativeDegree(words.slice(0, match.index).trimEnd(), lang);
           const suffix = words.slice(match.index + match[0].length).trim();

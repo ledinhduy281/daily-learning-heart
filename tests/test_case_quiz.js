@@ -283,6 +283,20 @@ for (const [lang, caveat] of [
 assert.equal(poetVerdict({...explicitCaveat,
   explanation_en: explicitCaveat.explanation_en + " The regimen was significantly safer.",
 }), "claims", "a separate affirmative statistical claim still needs explicit support");
+for (const [lang, explanation, expected] of [
+  ["en", "The excerpt does not show that patients improved, the regimen was safer.", "comparative"],
+  ["en", "The excerpt does not show that patients improved, the regimen was significantly safer.", "claims"],
+  ["en", "The excerpt does not show that patients improved; the regimen was significantly safer.", "claims"],
+  ["en", "The excerpt does not show that patients improved, but the regimen was significantly safer.", "claims"],
+  ["en", "The excerpt does not show that patients improved and the regimen was significantly safer.", "claims"],
+  ["vi", "Đoạn trích không cho thấy, phác đồ an toàn hơn.", "comparative"],
+  ["vi", "Đoạn trích không cho thấy, phác đồ an toàn hơn đáng kể.", "claims"],
+  ["vi", "Đoạn trích không cho thấy người bệnh cải thiện, nhưng phác đồ an toàn hơn đáng kể.", "claims"],
+  ["vi", "Đoạn trích không cho thấy người bệnh cải thiện và phác đồ an toàn hơn đáng kể.", "claims"],
+]) {
+  const field = "explanation_" + lang;
+  assert.equal(poetVerdict({...groundedPoet, [field]: groundedPoet[field] + " " + explanation}), expected, explanation);
+}
 for (const [lang, finding] of [
   ["en", "The regimen was not safer."],
   ["vi", "Phác đồ không an toàn hơn."],
