@@ -976,6 +976,69 @@ const quiet = () => {};
   assert.equal(nov29Run.calls.filter(call => call.mode === "generate").length, 3);
   const browser = {window: {}};
   vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), browser);
+  const dec03 = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-03-p8-focused");
+  const dec03Pmid = dec03.primary_source.pmid;
+  const dec03Quotes = dec03.quiz_source_texts[dec03Pmid];
+  assert.equal(dec03Pmid, "42669065");
+  assert.equal(dec03Quotes.length, 3);
+  const pair = (en, vi) => ({en, vi});
+  const dec03Case = {type: "case", pmid: dec03Pmid, answer: "A",
+    stem_en: "A patient with ATTR-CM is considering gene-silencing therapy. What relative risk did the analysis report for the primary end point overall?",
+    stem_vi: "Một bệnh nhân ATTR-CM đang cân nhắc liệu pháp làm im lặng gen. Phân tích báo cáo nguy cơ tương đối nào cho tiêu chí chính trong toàn bộ quần thể?",
+    options: [pair("RR 0.81", "RR 0,81"), pair("RR 0.75", "RR 0,75"), pair("RR 1.05", "RR 1,05"), pair("RR 1.15", "RR 1,15")],
+    explanation_en: "The analysis reported a relative risk of 0.81 for the primary end point overall.",
+    explanation_vi: "Phân tích báo cáo nguy cơ tương đối là 0,81 cho tiêu chí chính trong toàn bộ quần thể.",
+  };
+  const ambiguousDec03Case = {...dec03Case, options: [pair("0.69", "0,69"), ...dec03Case.options.slice(1)],
+    explanation_en: "The reported value was 0.69.", explanation_vi: "Giá trị báo cáo là 0,69."};
+  const unmatchedDec03Case = {...ambiguousDec03Case, options: [pair("0.91", "0,91"), ...dec03Case.options.slice(1)],
+    explanation_en: "The reported value was 0.91.", explanation_vi: "Giá trị báo cáo là 0,91."};
+  const invalidDec03Case = {...dec03Case, explanation_en: "The analysis reported a relative risk of 0.81 for all-cause mortality."};
+  const endpointQuote = "Hospital admission was the primary end point for patients with ATTR-CM.";
+  const endpointLesson = {...dec03, quiz_source_texts: {[dec03Pmid]: [dec03Quotes[0], endpointQuote, dec03Quotes[2]]}};
+  const endpointCase = {...dec03Case,
+    stem_en: "A patient with ATTR-CM asks what event was counted as the primary end point in the trial.",
+    stem_vi: "Một bệnh nhân ATTR-CM hỏi biến cố nào được tính là tiêu chí chính trong thử nghiệm.",
+    options: [pair("Hospital admission", "Nhập viện"), pair("A clinic visit", "Khám ngoại trú"),
+      pair("A lab test", "Xét nghiệm"), pair("A telephone call", "Cuộc gọi điện thoại")],
+    explanation_en: "Hospital admission was the primary end point.",
+    explanation_vi: "Nhập viện là tiêu chí chính.",
+  };
+  assert.equal(CaseQuiz.rejectReason({...dec03Case, quote: dec03Quotes[1]}, {...CaseQuiz.grounding(dec03), excerpts: [dec03Quotes[1]]}), "");
+  for (const [question, expectsSolve, expectedReason, source = dec03] of [
+    [dec03Case, true],
+    [{...dec03Case, excerpt: 99, quote: "This is not a source excerpt."}, true],
+    [ambiguousDec03Case, false, "quote"],
+    [unmatchedDec03Case, false, "quote"],
+    [invalidDec03Case, false, "claims"],
+    [{}, false, "quote"],
+    [endpointCase, true, "", endpointLesson],
+  ]) {
+    publishLessons([source]);
+    const calls = [], rejections = [];
+    let time = 0;
+    assert.equal(await main({root, env, date: dec03.date, now: () => time, budgetMs: 1000, log: m => rejections.push(m),
+      fetchImpl: async (_, request) => {
+        const [system, user] = requestBody(request).messages.map(m => m.content);
+        if (system.startsWith("Independently answer")) {
+          calls.push("solve");
+          assert.match(user, /^Cited excerpt: \[2\]$/m);
+          assert.ok(user.includes(source.quiz_source_texts[dec03Pmid][1]));
+          return reply({answers: [["A"]], explanations: [{en: true, vi: true}]});
+        }
+        if (user.includes("REPAIR SLOTS:")) {
+          const slots = JSON.parse(user.match(/^REPAIR SLOTS: (.*)$/m)[1]);
+          calls.push(slots.map(({slot}) => slot));
+          time = 1001;
+          return reply({questions: []});
+        }
+        calls.push("generate");
+        return reply(question === dec03Case ? question : {questions: [question]});
+      }}), 0, "an incomplete set is never published");
+    assert.deepEqual(calls, expectsSolve ? ["generate", "solve", [2, 3]] : ["generate", [1, 2, 3]]);
+    if (expectedReason) assert.ok(rejections.some(m => m.startsWith(`Rejected case item 1: ${expectedReason};`)));
+  }
+  console.log("December 3 citation fill: unique RR or endpoint reaches re-solve; repeated or absent figures, unsupported mortality and blank items still need repair: OK");
   const guideline = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-11-26-p1-focused");
   const source_url = guideline.primary_source.source_url;
   const sourceText = guideline.quiz_source_texts[source_url];
