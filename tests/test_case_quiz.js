@@ -327,6 +327,12 @@ assert.equal(CaseQuiz.rejectReason({...parentheticalComparison, quotes: [poetQuo
 assert.equal(CaseQuiz.rejectReason({...parentheticalComparison,
   quotes: [poetQuote, "Hospital stays were shorter after discharge planning."]},
   {...poetGround, excerpts: [poetQuote, "Hospital stays were shorter after discharge planning."]}), "comparative");
+const checkComparative = (lang, claim, source) => {
+  const field = "explanation_" + lang;
+  const quotes = [poetQuote, source];
+  return CaseQuiz.rejectReason({...comparativeFields, stem_en: groundedPoet.stem_en, stem_vi: groundedPoet.stem_vi,
+    [field]: groundedPoet[field] + " " + claim, quotes}, {...poetGround, excerpts: quotes});
+};
 for (const [lang, direct, relative, unrelated] of [
   ["en", "The response-tailored regimen was safer than standard therapy.",
     "The response-tailored regimen, which was safer than standard therapy.",
@@ -335,15 +341,18 @@ for (const [lang, direct, relative, unrelated] of [
     "Phác đồ theo đáp ứng, vốn an toàn hơn liệu pháp chuẩn.",
     "Nhóm giả dược, vốn an toàn hơn liệu pháp chuẩn."],
 ]) {
-  const field = "explanation_" + lang;
-  const checkRelative = (claim, source) => {
-    const quotes = [poetQuote, source];
-    return CaseQuiz.rejectReason({...comparativeFields, stem_en: groundedPoet.stem_en, stem_vi: groundedPoet.stem_vi,
-      [field]: groundedPoet[field] + " " + claim, quotes}, {...poetGround, excerpts: quotes});
-  };
-  assert.equal(checkRelative(relative, unrelated), "comparative", lang + " relative pronoun cannot ground a different treatment");
-  assert.equal(checkRelative(direct, relative), "", lang + " source relative clause retains its subject");
-  assert.equal(checkRelative(relative, direct), "", lang + " case relative clause retains its subject");
+  assert.equal(checkComparative(lang, relative, unrelated), "comparative", lang + " relative pronoun cannot ground a different treatment");
+  assert.equal(checkComparative(lang, direct, relative), "", lang + " source relative clause retains its subject");
+  assert.equal(checkComparative(lang, relative, direct), "", lang + " case relative clause retains its subject");
+}
+for (const [lang, single, combination, relative] of [
+  ["en", "Clopidogrel was safer.", "Aspirin and clopidogrel were safer.", "Aspirin and clopidogrel, which were safer."],
+  ["vi", "Clopidogrel an toàn hơn.", "Aspirin và clopidogrel an toàn hơn.", "Aspirin và clopidogrel, vốn an toàn hơn."],
+  ["en", "Treatment Z was safer.", "Treatment A and Z were safer.", "Treatment A and Z, which were safer."],
+]) {
+  assert.equal(checkComparative(lang, single, relative), "comparative", lang + " combination evidence cannot ground one drug");
+  assert.equal(checkComparative(lang, single, combination), "comparative", lang + " a coordinated subject must not be split");
+  assert.equal(checkComparative(lang, combination, relative), "", lang + " the full combination remains grounded");
 }
 assert.ok(CaseQuiz.nearDuplicateCase(poet, shorterPoet),
   "a second source quote for context does not make the same definition a new question");
