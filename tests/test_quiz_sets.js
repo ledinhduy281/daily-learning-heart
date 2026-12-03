@@ -22,7 +22,8 @@ const setPath = path.join(root, "data", "quiz_sets.js");
 const publishLessons = briefings => fs.writeFileSync(dataPath, "window.EBM_BRIEFINGS_DATA = " + JSON.stringify({briefings}) + ";");
 publishLessons([lesson]);
 const philosophy = fs.readFileSync(require.resolve("../docs/quiz_philosophy.md"), "utf8");
-const reply = obj => ({ok: true, status: 200, headers: {get: () => null}, json: async () => ({choices: [{message: {content: JSON.stringify(obj)}}]})});
+const reply = (obj, finish_reason) => ({ok: true, status: 200, headers: {get: () => null},
+  json: async () => ({choices: [{finish_reason, message: {content: JSON.stringify(obj)}}]})});
 const requestBody = options => {
   const body = JSON.parse(options.body);
   assert.equal(body.response_format.type, "json_object");
@@ -682,7 +683,8 @@ const quiet = () => {};
   publishLessons([lesson, nextLesson]);
   const broken = fakeGroq(Array(6).fill("theory"));
   assert.equal(await main({root, env, date: nextDate, fetchImpl: broken.fetchImpl, log: quiet}), 0);
-  assert.equal(broken.calls.length, 18, "at most two repairs per case");
+  assert.deepEqual(broken.calls.map(c => c.mode), Array.from({length: 6}, () => ["generate", "repair"]).flat(),
+    "a first repair with no verified cases is followed by a fresh draft");
   assert.ok(broken.calls.every(c => c.mode !== "solve"));
   assert.equal(read()[nextId], undefined, "neither theory sets nor partial sets are published");
   assert.ok(ClinicalQuiz.sourceCourse(nextLesson).items.every(q => q.type === "theory"));
@@ -1039,6 +1041,41 @@ const quiet = () => {};
     if (expectedReason) assert.ok(rejections.some(m => m.startsWith(`Rejected case item 1: ${expectedReason};`)));
   }
   console.log("December 3 citation fill: unique RR or endpoint reaches re-solve; repeated or absent figures, unsupported mortality and blank items still need repair: OK");
+  publishLessons([dec03]);
+  const shapeLogs = [], shapeCalls = [];
+  const hiddenStem = "This malformed item content must not be logged.";
+  const hiddenKey = "arbitrary-model-key-must-not-be-logged";
+  const wrongShape = Array.from({length: 35}, () => ({type: "case", [hiddenKey]: hiddenStem}));
+  let shapeTime = 0;
+  assert.equal(await main({root, env, date: dec03.date, now: () => shapeTime, budgetMs: 1, log: m => shapeLogs.push(m),
+    fetchImpl: async (_, request) => {
+      const [system, user] = requestBody(request).messages.map(m => m.content);
+      if (system.startsWith("Independently answer")) {
+        shapeCalls.push("solve");
+        return reply({answers: [["B"]], explanations: [{en: false, vi: false}]});
+      }
+      shapeCalls.push(user.includes("REPAIR SLOTS:") ? "repair" : "draft");
+      if (shapeCalls.length === 1) return reply(wrongShape, "stop");
+      if (shapeCalls.length === 2) return reply({questions: [
+        {...dec03Case, excerpt: 2}, {type: "case", stem_en: hiddenStem}, {},
+      ]}, "stop");
+      shapeTime++;
+      return reply({items: [hiddenStem]}, "stop");
+    }}), 0);
+  assert.deepEqual(shapeCalls, ["draft", "repair", "solve", "draft"],
+    "a locally valid but independently rejected case does not justify a second repair");
+  const shapePrefix = "Groq case response shape: ";
+  const shapes = shapeLogs.filter(m => m.startsWith(shapePrefix)).map(m => JSON.parse(m.slice(shapePrefix.length)));
+  assert.deepEqual(shapes, [
+    {type: "array", keys: [], length: 35, items: Array.from({length: 3}, () => ({type: "object", keys: ["type", "<other>"]})), finish_reason: "stop"},
+    {type: "object", keys: ["questions"], length: 3, items: [
+      {type: "object", keys: [...Object.keys(dec03Case), "excerpt"]},
+      {type: "object", keys: ["type", "stem_en"]}, {type: "object", keys: []},
+    ], finish_reason: "stop"},
+    {type: "object", keys: ["items"], length: 1, items: [{type: "string", keys: []}], finish_reason: "stop"},
+  ]);
+  assert.ok(shapeLogs.every(m => !m.includes(hiddenStem) && !m.includes(hiddenKey)));
+  console.log("December 3 malformed reply: 35-item array logged without content; a fruitless first repair starts a fresh draft: OK");
   const guideline = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-11-26-p1-focused");
   const source_url = guideline.primary_source.source_url;
   const sourceText = guideline.quiz_source_texts[source_url];
