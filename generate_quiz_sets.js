@@ -234,18 +234,21 @@ async function groq({key, model, fetchImpl, log, gate, tokens}, system, user, ma
       return null;
     }
     gate.observe(quota, response.status, stage);
+    let finishReason;
+    const decoded = reply => stage === 'case' ? {reply, finishReason} : reply;
     try {
       const data = await response.json();
       const choice = data.choices?.[0];
-      if (choice?.finish_reason === 'length') {
+      finishReason = choice?.finish_reason;
+      if (finishReason === 'length') {
         report('completion limit', 'Groq truncated the reply before it finished');
-        return {};
+        return decoded({});
       }
       const text = String(choice?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-      return JSON.parse(text);
+      return decoded(JSON.parse(text));
     } catch (_) {
       if (stage === 'case') report('invalid reply JSON', 'Could not parse the response envelope or completion as JSON');
-      return {};
+      return decoded({});
     }
   }
   return null;
@@ -433,8 +436,19 @@ function logRejected(options, phase, slot, reason, item, ground, received) {
 
 const isCaseObject = item => item?.type === 'case' &&
   (Object.hasOwn(item, 'excerpt') || (typeof item.stem_en === 'string' && Array.isArray(item.options)));
+const CASE_TEXT_FIELDS = ['stem_en', 'stem_vi', 'answer', 'explanation_en', 'explanation_vi'];
+const SHAPE_KEYS = new Set(['questions', 'items', 'type', 'options', 'excerpt', 'quote', 'quotes', 'pmid', 'source_url',
+  ...CASE_TEXT_FIELDS]);
+const shapeType = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+const shapeKeys = value => shapeType(value) === 'object' ?
+  Object.keys(value).slice(0, 12).map(key => SHAPE_KEYS.has(key) ? key : '<other>') : [];
+const hasText = value => typeof value === 'string' && Boolean(value.trim());
+const incompleteCaseShape = item => !CASE_TEXT_FIELDS.every(field => hasText(item?.[field])) ||
+  !Array.isArray(item.options) || !item.options.length || item.options.some(option => !hasText(option?.en) || !hasText(option?.vi)) ||
+  item.excerpt == null || item.excerpt === '' || (Array.isArray(item.excerpt) && !item.excerpt.length);
 
 function recoverQuestions(reply) {
+  if (!reply || typeof reply !== 'object') return {};
   if (Array.isArray(reply)) return {questions: reply, shape: 'root array'};
   if (Object.hasOwn(reply, 'questions')) return {questions: reply.questions};
   if (isCaseObject(reply)) return {questions: [reply], shape: 'bare case object'};
@@ -445,10 +459,20 @@ function recoverQuestions(reply) {
   return {};
 }
 
+function logReplyShape(log, reply, finishReason, questions) {
+  const entries = Array.isArray(reply) ? reply : Array.isArray(reply?.questions) ? reply.questions :
+    Object.values(reply ?? {}).find(Array.isArray) || questions || [];
+  const summary = {type: shapeType(reply), keys: shapeKeys(reply), length: entries.length,
+    items: entries.slice(0, 3).map(item => ({type: shapeType(item), keys: shapeKeys(item)})),
+    finish_reason: ['stop', 'length', 'content_filter', 'tool_calls', 'function_call'].includes(finishReason) ? finishReason : null};
+  log(`Groq case response shape: ${JSON.stringify(summary)}`);
+}
+
 async function buildCaseSet(ground, excerpts, header, seen, options) {
   const items = Array(CASES_PER_SET).fill(null);
   let pending = items.map((_, slot) => ({slot}));
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt === 2 && !items.some(Boolean)) break;
     const repairing = attempt > 0;
     const prior = [...seen.en, ...items.filter(Boolean).map(i => i.stem_en)]
       .slice(-PRIOR_STEM_LIMIT).map(s => s.slice(0, PRIOR_STEM_CHARS));
@@ -459,13 +483,15 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
     if (generated === DAILY_LIMIT) return {problem: 'daily-limit'};
     if (generated === RUN_TOKEN_BUDGET) return {problem: 'token-budget'};
     if (!generated) return {problem: 'upstream'};
-    const {questions, shape} = recoverQuestions(generated);
+    const {reply, finishReason} = generated;
+    const {questions, shape} = recoverQuestions(reply);
+    const wrongRoot = shapeType(reply) !== 'object' || !Array.isArray(reply.questions) || Object.keys(reply).length !== 1;
+    if (wrongRoot || questions.some(incompleteCaseShape)) logReplyShape(options.log, reply, finishReason, questions);
+    if (!reply) return {problem: 'upstream'};
     if (shape) options.log(`Groq case response: recovered ${questions.length} from ${shape}.`);
     const count = Array.isArray(questions) ? questions.length : null;
     if (count === null) {
-      const root = Array.isArray(generated) ? 'array' : typeof generated;
-      const keys = root === 'object' ? Object.keys(generated).slice(0, 12) : [];
-      options.log(`Groq case response count: expected ${pending.length}, got no questions array (root=${root}; keys=${redactError(JSON.stringify(keys), options.key)}).`);
+      options.log(`Groq case response count: expected ${pending.length}, got no questions array (root=${shapeType(reply)}; keys=${JSON.stringify(shapeKeys(reply))}).`);
       pending = pending.map(p => ({...p, reason: 'count'}));
       continue;
     }
@@ -474,11 +500,13 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
     let cursor = 0;
     do {
       const candidates = [];
+      const malformedSlots = new Set();
       const rejected = [];
       let nextSlot = 0;
       while (cursor < count && nextSlot < pending.length) {
         const item = questions[cursor++];
         const {slot} = pending[nextSlot];
+        const malformed = wrongRoot || incompleteCaseShape(item);
         let candidate = candidateFor(item, excerpts);
         const filled = !candidate && completeCitation(item, ground);
         if (filled) candidate = filled;
@@ -496,11 +524,13 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
             items.some(q => q && stemKey(q['stem_' + l]) === stemKey(candidate['stem_' + l])))) reason = 'duplicate';
         if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate))) reason = 'duplicate';
         if (reason) {
-          logRejected(options, 'case', slot, reason, candidate || item, ground);
+          if (malformed) options.log(`Rejected case item ${slot + 1}: ${reason}; malformed reply shape`);
+          else logRejected(options, 'case', slot, reason, candidate || item, ground);
           if (!surplus) rejected.push({slot, reason});
         } else {
           items[slot] = candidate;
           candidates.push(slot);
+          if (malformed) malformedSlots.add(slot);
         }
         if (!surplus || !reason) nextSlot++;
       }
@@ -509,7 +539,9 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
         const result = await resolveItems(items, ground.excerpts, options, candidates);
         if (result.problem) return result;
         for (const rejection of result.rejected) {
-          logRejected(options, 'case', rejection.slot, rejection.reason, items[rejection.slot], ground, rejection.got);
+          if (malformedSlots.has(rejection.slot)) {
+            options.log(`Rejected case item ${rejection.slot + 1}: ${rejection.reason}; malformed reply shape`);
+          } else logRejected(options, 'case', rejection.slot, rejection.reason, items[rejection.slot], ground, rejection.got);
           items[rejection.slot] = null;
           rejected.push(rejection);
         }
