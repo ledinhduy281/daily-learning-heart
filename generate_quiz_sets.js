@@ -312,6 +312,8 @@ function stripAnswerAside(text, answer) {
   return text.slice(0, match.index).trimEnd() + (/^\s*[,;]/.test(match[0]) && /\.\s*$/.test(text) ? '.' : '');
 }
 
+const stripOptionLabel = value => typeof value === 'string' ? value.replace(/^\s*(?:\([A-D]\)|[A-D][.):])\s*/, '') : value;
+
 function candidateFor(item, excerpts) {
   const indices = [].concat(item?.excerpt).map(excerptIndex);
   if (!indices.length || indices.length > CaseQuiz.MAX_CASE_EXCERPTS || new Set(indices).size !== indices.length ||
@@ -324,10 +326,8 @@ function candidateFor(item, excerpts) {
   const citation = quotes.length === 1 ? {quote: quotes[0]} : {quotes};
   const candidate = {...fields, excerpt: indices.length === 1 ? indices[0] : indices, ...citation, ai_generated: true};
   for (const lang of ['en', 'vi']) candidate[`explanation_${lang}`] = stripAnswerAside(candidate[`explanation_${lang}`], candidate.answer);
-  if (Array.isArray(candidate.options)) candidate.options = candidate.options.map(option => {
-    const strip = value => typeof value === 'string' ? value.replace(/^\s*(?:\([A-D]\)|[A-D][.):])\s*/, '') : value;
-    return option && {vi: strip(option.vi), en: strip(option.en)};
-  });
+  if (Array.isArray(candidate.options)) candidate.options = candidate.options.map(option =>
+    option && {vi: stripOptionLabel(option.vi), en: stripOptionLabel(option.en)});
   return candidate;
 }
 
@@ -339,8 +339,32 @@ function orderedCitations(candidate) {
   return {...candidate, excerpt: candidate.excerpt.slice().reverse(), quotes: candidate.quotes.slice().reverse()};
 }
 
-function completeCitation(candidate, ground) {
-  const {quote, excerpt, ...fields} = candidate;
+const endpointWords = value => value.normalize('NFC').toLowerCase()
+  .replace(/\bend\s+points?\b/g, match => match.replace(/\s+/g, ''))
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+function completeCitation(item, ground, candidate) {
+  const {quote, quotes, excerpt, ...fields} = candidate || item || {};
+  if (!candidate) {
+    if (item?.type !== 'case' || [].concat(excerpt).map(excerptIndex)
+      .some(n => Number.isSafeInteger(n) && n >= 1 && n <= ground.excerpts.length) ||
+      [quote, ...[].concat(quotes)].some(q => ground.excerpts.includes(q))) return null;
+    const key = ['A', 'B', 'C', 'D'].indexOf(item.answer);
+    const correct = item.options?.[key];
+    if (key < 0 || ![correct?.en, correct?.vi, item.explanation_en, item.explanation_vi]
+      .every(value => typeof value === 'string')) return null;
+    const evidence = {options: item.options, answer: item.answer,
+      explanation_en: item.explanation_en, explanation_vi: item.explanation_vi};
+    const endpoint = /\bend\s*points?\b/i.test(item.stem_en || '') ? endpointWords(stripOptionLabel(correct.en)) : '';
+    const hasFigures = CaseQuiz.unsupportedNumbers(evidence, {excerpts: []}).length > 0;
+    const matches = ground.excerpts.flatMap((source, index) => {
+      const matchesEvidence = hasFigures ? !CaseQuiz.unsupportedNumbers(evidence, {excerpts: [source]}).length :
+        endpoint.includes(' ') && ` ${endpointWords(source)} `.includes(` ${endpoint} `);
+      return matchesEvidence ? [index + 1] : [];
+    });
+    if (matches.length !== 1) return null;
+    return candidateFor({...fields, excerpt: matches[0]}, ground.excerpts);
+  }
   if (!quote) return null;
   let completion = null;
   for (const [index, background] of ground.excerpts.entries()) {
@@ -407,7 +431,8 @@ function logRejected(options, phase, slot, reason, item, ground, received) {
     }), options.key, Infinity)}`);
 }
 
-const isCaseObject = item => item?.type === 'case' && Object.hasOwn(item, 'excerpt');
+const isCaseObject = item => item?.type === 'case' &&
+  (Object.hasOwn(item, 'excerpt') || (typeof item.stem_en === 'string' && Array.isArray(item.options)));
 
 function recoverQuestions(reply) {
   if (Array.isArray(reply)) return {questions: reply, shape: 'root array'};
@@ -455,14 +480,16 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
         const item = questions[cursor++];
         const {slot} = pending[nextSlot];
         let candidate = candidateFor(item, excerpts);
+        const filled = !candidate && completeCitation(item, ground);
+        if (filled) candidate = filled;
         let reason = !candidate ? 'quote' : item.type !== 'case' ? 'shape' :
           CaseQuiz.rejectReason(candidate, groundFor(candidate, ground));
         if (reason === 'citation-order') {
           candidate = orderedCitations(candidate);
           reason = CaseQuiz.rejectReason(candidate, groundFor(candidate, ground));
         }
-        if (['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative'].includes(reason)) {
-          const completed = completeCitation(candidate, ground);
+        if (!filled && ['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative'].includes(reason)) {
+          const completed = completeCitation(item, ground, candidate);
           if (completed) { candidate = completed; reason = ''; }
         }
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
