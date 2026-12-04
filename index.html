@@ -3942,6 +3942,37 @@
     .socratic-course[hidden] { display: none; }
     .socratic-course .socratic-cmd-strip { flex-wrap: wrap; }
     .socratic-course .socratic-choice-btn { text-align: left; }
+    .socratic-source-reference {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--rounded-sm);
+      background: var(--color-canvas-soft);
+    }
+    .socratic-source-reference .socratic-source-label {
+      margin-bottom: 8px;
+      color: var(--color-ink-secondary);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .socratic-source-citation {
+      padding-top: 10px;
+      border-top: 1px solid var(--color-hairline);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .socratic-source-citation a {
+      color: var(--color-accent-ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .socratic-source-citation a:hover {
+      color: var(--color-ink);
+    }
+    .socratic-course-actions {
+      display: flex;
+      justify-content: flex-end;
+    }
     .socratic-transcript-card blockquote {
       padding-inline-start: 10px;
       border-inline-start: 2px solid var(--color-hairline-strong);
@@ -4027,6 +4058,10 @@
     }
 
       @media (max-width: 640px) {
+      .socratic-course-actions .btn {
+        width: 100%;
+        min-height: 44px;
+      }
       .socratic-card-supa {
         padding: 16px 14px;
       }
@@ -9947,8 +9982,12 @@
 
         const isFirstPractice = stage === "practice" && !state.attempts && !state.result &&
           state.used.every(i => course.items[i].phase === "diagnostic");
-        const button = (action, label, value = "", more = "") =>
-          `<button type="button" class="socratic-cmd-btn" data-course-action="${action}" data-value="${value}" ${more}>${escapeHtml(label)}</button>`;
+        const button = (action, label, value = "", more = "") => {
+          const primary = action === "next";
+          return `<button type="button" class="${primary ? "btn btn-primary-green" : "socratic-cmd-btn"}"
+            data-course-action="${action}" data-value="${value}" ${more}>${escapeHtml(label)}${primary
+              ? ' <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>' : ""}</button>`;
+        };
         const map = stage !== "diagnostic" ? `
           <section aria-label="${t("Bản đồ kỹ năng", "Skill map")}">
             <h2>${t("Bản đồ kỹ năng", "Skill map")}</h2>
@@ -9971,10 +10010,14 @@
               </div>`;
             }).join("")}</div>
           </section>` : "";
-        const source = q => `<p>${escapeHtml(q[`explanation_${lang}`])}</p>${CaseQuiz.citedExcerpts(q).map(quote =>
-          `<blockquote>“${escapeHtml(quote)}”</blockquote>`).join("")}
-          ${q.source_url ? guidelinePdfLink(q.source_url)
-            : `<a href="https://pubmed.ncbi.nlm.nih.gov/${q.pmid}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${q.pmid}</a>`}`;
+        const source = q => `<p>${escapeHtml(q[`explanation_${lang}`])}</p>
+          <div class="socratic-source-reference">
+            <p class="socratic-source-label">${t("Nguồn đối chiếu", "Source reference")}</p>
+            ${CaseQuiz.citedExcerpts(q).map(quote =>
+              `<blockquote>“${escapeHtml(quote)}”</blockquote>`).join("")}
+            <div class="socratic-source-citation">${q.source_url ? guidelinePdfLink(q.source_url)
+              : `<a href="https://pubmed.ncbi.nlm.nih.gov/${q.pmid}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${q.pmid}</a>`}</div>
+          </div>`;
         if (stage === "final_review") {
           panel.innerHTML = `<section class="socratic-transcript-card">
             <h2 tabindex="-1" data-course-heading>${t("Câu chưa đúng trong bài kiểm tra", "Missed assessment questions")}</h2>
@@ -9986,8 +10029,8 @@
                 ${source(q)}
               </details>`;
             }).join("")}
-            ${button("next", t("Quay lại luyện tập", "Return to practice"))}
-          </section>${map}`;
+          </section>
+          <div class="socratic-course-actions">${button("next", t("Quay lại luyện tập", "Return to practice"))}</div>${map}`;
           return;
         }
         const finalReview = stage === "practice" && state.remediation?.length ? `
@@ -10024,8 +10067,8 @@
             <h2 tabindex="-1" data-course-heading>${title} · ${type}</h2>
             ${state.result ? "" : `<p>${escapeHtml(item[`stem_${lang}`])}</p>`}
             <div role="status">${result}</div>
-            ${state.result ? button("next", t("Tiếp tục", "Continue")) : ""}
           </div>
+          ${state.result ? `<div class="socratic-course-actions">${button("next", t("Tiếp tục", "Continue"))}</div>` : ""}
           ${state.result ? "" : `<div class="socratic-choices-grid">${q.options.map(o => `
             <button type="button" class="socratic-choice-btn" data-course-action="answer" data-value="${o.key}">
               <span class="socratic-choice-badge">${o.key}</span><span class="socratic-choice-text">${escapeHtml(o.text)}</span>
