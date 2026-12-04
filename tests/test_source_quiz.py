@@ -6,6 +6,7 @@ from unittest.mock import patch
 import fetch_daily_ebm as app
 from clinical_mcq import build_mcq, validated_source_items
 from focused_lessons import build_focused_templates
+from focused_quiz import build_source_quiz
 from socratic_quiz import turn
 
 
@@ -29,6 +30,24 @@ class SourceQuizTests(unittest.TestCase):
                     self.assertIn(item["quote"], question["explanation"])
                     self.assertIn("____", question["question"])
                     self.assertNotIn(item["quote"], question["question"])
+
+    def test_consensus_without_figures_has_three_verbatim_wording_questions(self):
+        pmid = "42910416"
+        passage = "This scientific statement approaches patients undergoing aortic surgery from the viewpoints of the surgeon, the anesthesiologist, and the perfusionist."
+        quiz = build_source_quiz(pmid, [passage], wording_fallback=True)
+        self.assertEqual(quiz, build_source_quiz(pmid, [passage], wording_fallback=True))
+        lesson = {"primary_source": {"pmid": pmid}, "quiz_mode": "source_excerpt", "lesson_format": "single_source", **quiz}
+        self.assertEqual(len(validated_source_items(lesson)), 3)
+        for lang in ("vi", "en"):
+            _, state, _ = turn(lesson, {}, lang, "start_diagnostic")
+            for row in quiz["quiz_items"]:
+                question = state["current_question"]
+                answer = next(option["text"] for option in question["options"] if option["key"] == question["correct_key"])
+                self.assertEqual(answer, row["answer"])
+                self.assertEqual(question["source_quote"], passage)
+                self.assertIn(passage, question["explanation"])
+                _, state, _ = turn(lesson, state, lang, "answer", selected_choice=question["correct_key"])
+            self.assertEqual(state["phase"], "complete")
 
     def test_rejects_missing_source_mismatched_pmid_wrong_answer_offset_and_duplicate_choices(self):
         base = self.lesson["quiz_items"][0]

@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from clinical_distractors import is_trial, rich_cards, numeric_targets
+from focused_quiz import WORDING_WORD
 
 
 def normalized(text):
@@ -81,6 +82,14 @@ def validated_source_items(primary):
         end = start + len(answer)
         if quote[start:end] != answer or (start and quote[start - 1].isalnum()) or (end < len(quote) and quote[end].isalnum()):
             continue
+        if item.get('kind') == 'wording':
+            words = [m[0] for m in WORDING_WORD.finditer(quote)]
+            if (primary.get('lesson_format') == 'single_source' and isinstance(choices, list) and len(choices) == 3
+                    and all(isinstance(c, str) and c in words for c in [answer, *choices])
+                    and len({c.lower() for c in [answer, *choices]}) == 4
+                    and sum(word.lower() == answer.lower() for word in words) == 1):
+                items.append((i, item))
+            continue
         if not any(m.start() == start and m[0] == answer for m in re.finditer(r'[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?', quote)):
             continue
         if not isinstance(choices, list) or len(choices) != 3 or not all(
@@ -94,10 +103,14 @@ def validated_source_items(primary):
     return items
 
 
+def _source_review_key(item):
+    return item['quote'], item['start'] if item.get('kind') == 'wording' else None
+
+
 def build_source_review_question(primary, slot_idx, question_index, lang, difficulty):
     sources = {}
     for i, item in validated_source_items(primary):
-        sources.setdefault(item['quote'], f'source:{i}')
+        sources.setdefault(_source_review_key(item), f'source:{i}')
     if 0 <= question_index < len(sources):
         question = _source_mcq(primary, slot_idx, question_index, lang, difficulty, list(sources.values())[question_index])
         question['generation']['review_order'] = True
@@ -126,7 +139,7 @@ def migrate_source_review(primary, state, lang):
     if not matches_source_question(current, old):
         return None
     passed = validated_source_items(primary)[:index]
-    index = len({item['quote'] for _, item in passed})
+    index = len({_source_review_key(item) for _, item in passed})
     question = build_source_review_question(primary, slot, index, lang, difficulty)
     revealed = bool(state.get('question_revealed') is True and question and question['source_quote'] == current['source_quote'])
     return index, question, False, revealed
@@ -164,7 +177,7 @@ def _source_mcq(primary, slot_idx, variant_idx, lang, difficulty, source_id):
         'required_subskills': sorted({0 if _source_identity(row) == guideline else 1
                                       for _, row in items}),
         'option_kinds': {c: kind for c in 'ABCD'},
-        'distractor_types': {c: 'numeric' for c in 'ABCD' if c != correct},
+        'distractor_types': {c: item.get('kind', 'numeric') for c in 'ABCD' if c != correct},
     }
 
 

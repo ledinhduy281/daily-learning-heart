@@ -12,6 +12,81 @@ const pmid = lesson.primary_source.pmid;
 const quote = lesson.quiz_source_texts[pmid].find(t => t.includes("hazard ratio"));
 const options = labels => labels.map(t => ({vi: t, en: t}));
 
+const consensus = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-04-p9-focused");
+const consensusGround = CaseQuiz.grounding(consensus);
+const withdrawnDec04 = require("./fixtures/dec04_published_quiz_sets.json");
+for (const set of withdrawnDec04) assert.equal(CaseQuiz.validateCaseSet(consensus, set), null);
+const [untranslated, dissection] = withdrawnDec04[0].items;
+assert.equal(CaseQuiz.rejectReason(untranslated, consensusGround), "lesson-terms");
+assert.equal(CaseQuiz.rejectReason(dissection, consensusGround), "lesson-terms");
+
+const scenario = {
+  en: "In a meeting about a patient undergoing aortic surgery, the clinical team reads the excerpt.",
+  vi: "Trong buổi thảo luận về người bệnh mổ động mạch chủ, ê-kíp đọc trích đoạn."
+};
+const consensusCase = (en, vi, keyEn, keyVi, explanationEn, explanationVi) => ({
+  type: "case", pmid: consensusGround.pmid, quote: consensusGround.excerpts[0], answer: "A",
+  stem_en: scenario.en + " " + en, stem_vi: scenario.vi + " " + vi,
+  options: [{en: keyEn, vi: keyVi}, {en: "Only preoperative imaging", vi: "Chỉ chẩn đoán hình ảnh trước mổ"},
+    {en: "Only rehabilitation", vi: "Chỉ phục hồi chức năng"}, {en: "Only follow-up appointments", vi: "Chỉ các lần tái khám"}],
+  explanation_en: explanationEn, explanation_vi: explanationVi,
+});
+const viewpoints = consensusCase("Which perspectives are covered in the passage?", "Trích đoạn đề cập những góc nhìn nào?",
+  "The surgeon, the anesthesiologist, and the perfusionist",
+  "Phẫu thuật viên, bác sĩ gây mê và kỹ thuật viên tuần hoàn ngoài cơ thể",
+  "The excerpt describes the viewpoints of the surgeon, the anesthesiologist, and the perfusionist.",
+  "Trích đoạn nêu góc nhìn của phẫu thuật viên, bác sĩ gây mê và kỹ thuật viên tuần hoàn ngoài cơ thể.");
+const population = consensusCase("Which patients are in scope when discussing the excerpt?", "Trích đoạn đề cập đến đối tượng người bệnh nào?",
+  "Patients undergoing aortic surgery", "Người bệnh mổ động mạch chủ",
+  "The statement approaches the patient undergoing aortic surgery.", "Tuyên bố tiếp cận người bệnh mổ động mạch chủ.");
+const document = consensusCase("What kind of evidence document is this?", "Đây là loại tài liệu bằng chứng nào?",
+  "A scientific statement", "Một tuyên bố khoa học",
+  "This is a scientific statement.", "Đây là một tuyên bố khoa học.");
+const consensusBank = {version: CaseQuiz.CASE_SET_VERSION, set_id: "consensus-test", items: [viewpoints, population, document]};
+for (const item of consensusBank.items) assert.equal(CaseQuiz.rejectReason(item, consensusGround), "");
+assert.ok(CaseQuiz.validateCaseSet(consensus, consensusBank));
+assert.equal(quiz.sourceCourse({...consensus, generated_quiz: consensusBank}).items.length, 6);
+
+for (const [en, vi] of [
+  ["The source requires simultaneous coordination.", "Nguồn đòi hỏi phối hợp đồng thời."],
+  ["The statement describes continuous communication.", "Tuyên bố mô tả giao tiếp liên tục."],
+  ["The surgeon controls ventilation.", "Phẫu thuật viên kiểm soát thông khí."],
+  ["The surgeon approaches the patient undergoing aortic surgery.", "Phẫu thuật viên tiếp cận người bệnh mổ động mạch chủ."],
+]) assert.equal(CaseQuiz.rejectReason({...viewpoints, explanation_en: en, explanation_vi: vi}, consensusGround), "attribution");
+assert.equal(CaseQuiz.rejectReason({...viewpoints,
+  stem_en: scenario.en + " Which approach is recommended?",
+  stem_vi: scenario.vi + " Cách tiếp cận nào được khuyến cáo?"}, consensusGround), "attribution");
+assert.equal(CaseQuiz.rejectReason({...viewpoints, explanation_vi: viewpoints.explanation_vi + " Các bên phải giao tiếp liên tục."},
+  consensusGround), "attribution", "a material claim in only one language is not supported");
+assert.equal(CaseQuiz.rejectReason({...viewpoints, explanation_vi: viewpoints.explanation_vi + " Bác sĩ gây mê kiểm soát huyết áp."},
+  consensusGround), "attribution", "Vietnamese-only role duties are not supported");
+const numericAttribution = consensusGround.excerpts[0] + " The trial recommends resting for 5 minutes.";
+assert.equal(CaseQuiz.rejectReason({...viewpoints, quote: numericAttribution,
+  explanation_en: "The excerpt recommends surgery.", explanation_vi: "Trích đoạn khuyến cáo phẫu thuật."},
+{...consensusGround, kind: "landmark_rct", excerpts: [numericAttribution]}), "attribution",
+"a recommendation about an unrelated action cannot support a new recommendation in a quantitative source");
+for (const vi of ["chuyên gia bơm máu", "perfusionist", "kỹ thuật viên tuần hoàn ngoài cơ thể (perfusionist)"]) {
+  const item = {...viewpoints, explanation_vi: viewpoints.explanation_vi.replace("kỹ thuật viên tuần hoàn ngoài cơ thể", vi)};
+  assert.equal(CaseQuiz.rejectReason(item, consensusGround), "lesson-terms");
+}
+for (const [i, set] of withdrawnDec04.entries()) {
+  const item = set.items[0];
+  assert.equal(CaseQuiz.rejectReason({...viewpoints,
+    explanation_en: item.explanation_en, explanation_vi: viewpoints.explanation_vi + " Bài bàn về người bệnh mổ động mạch chủ."}, consensusGround), "attribution",
+  "a clean bilingual case fails with the withdrawn explanation, set " + i);
+}
+const repeatViewpoints = {...viewpoints,
+  stem_en: "The operating team is discussing the same patient. What points of view does the excerpt cover?",
+  stem_vi: "Ê-kíp đang trao đổi về người bệnh này. Những quan điểm nào được nêu trong trích đoạn?"};
+const thirdVignette = {...viewpoints,
+  stem_en: "A colleague reads the statement before a surgical meeting. Which viewpoints are in the excerpt?",
+  stem_vi: "Một đồng nghiệp đọc tuyên bố trước cuộc họp. Trích đoạn nêu các góc nhìn nào?"};
+assert.equal(CaseQuiz.rejectReason(repeatViewpoints, consensusGround), "");
+assert.equal(CaseQuiz.rejectReason(thirdVignette, consensusGround), "");
+assert.ok(CaseQuiz.nearDuplicateCase(viewpoints, repeatViewpoints, consensusGround));
+assert.equal(CaseQuiz.validateCaseSet(consensus, {...consensusBank, items: [viewpoints, repeatViewpoints, thirdVignette]}), null);
+console.log("December 4 regressions: qualitative source grounding, Vietnamese terms and repeated concepts: OK");
+
 const withdrawnNov29 = require("./fixtures/nov29_withdrawn_quiz_sets.json");
 const [[possessive], [badTranslation, significant]] =
   withdrawnNov29.map(set => set.items);

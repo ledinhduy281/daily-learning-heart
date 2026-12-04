@@ -1,6 +1,7 @@
-"""Verbatim PubMed abstract passages with selected numeric blanks."""
+"""Verbatim PubMed abstract passages with numeric or wording blanks."""
 
 import re
+from collections import Counter
 
 
 EXCERPTS = {
@@ -48,7 +49,33 @@ EXCERPTS = {
 }
 
 
-def build_source_quiz(pmid, marked_passages=None, *, source_url=None):
+WORDING_WORD = re.compile(r"(?<!\w)[A-Za-z]{4,}(?!\w)")
+WORDING_STOP = set("about also been both could each from have into more most only other over same should than that their them then there these they this those through under very were what when where which while will with would".split())
+
+
+def wording_rows(passages, identity):
+    rows = []
+    used = set()
+    for quote in passages:
+        words = [match for match in WORDING_WORD.finditer(quote) if match[0].lower() not in WORDING_STOP]
+        counts = Counter(match[0].lower() for match in words)
+        eligible = sorted((m for m in words if counts[m[0].lower()] == 1),
+                          key=lambda m: (-len(m[0]), m.start()))
+        for match in eligible:
+            if match[0].lower() in used:
+                continue
+            choices = [m[0] for m in eligible if m != match][:3]
+            if len(choices) < 3:
+                break
+            rows.append({**identity, "kind": "wording", "quote": quote,
+                         "answer": match[0], "start": match.start(), "distractors": choices})
+            used.add(match[0].lower())
+            if len(rows) == 3:
+                return rows
+    return rows
+
+
+def build_source_quiz(pmid, marked_passages=None, *, source_url=None, wording_fallback=False):
     identity = {"source_url": source_url} if source_url is not None else {"pmid": pmid}
     passages, items = [], []
     for marked in EXCERPTS.get(pmid, ()) if marked_passages is None else marked_passages:
@@ -65,4 +92,8 @@ def build_source_quiz(pmid, marked_passages=None, *, source_url=None):
             distractors = [f"{float(number) + n * step:{grouping}.{decimals}f}{suffix}" for n in offsets]
             items.append({**identity, "quote": quote, "answer": answer,
                           "start": match.start() - 4 * index, "distractors": distractors})
+    if wording_fallback and len({item["quote"] for item in items}) < 3:
+        wording = wording_rows(passages, identity)
+        if len(wording) == 3:
+            items = wording
     return {"quiz_source_texts": {source_url if source_url is not None else pmid: passages}, "quiz_items": items}

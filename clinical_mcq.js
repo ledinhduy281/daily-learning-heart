@@ -19,6 +19,7 @@ const ClinicalQuiz = (() => {
     return [[text,original],...replacements.map(r=>[text.slice(0,start)+r+text.slice(end),r])];
   }
   const sourceIdentity = source => source?.pmid || source?.source_url;
+  const sourceReviewKey = item => item.kind === 'wording' ? JSON.stringify([item.quote, item.start]) : item.quote;
   const guidelineSource = primary => primary.lesson_format === 'single_source'
     ? (primary.primary_source?.kind === 'guideline' ? primary.primary_source : null)
     : primary.guideline_evolution?.current_guideline;
@@ -43,6 +44,13 @@ const ClinicalQuiz = (() => {
       if (typeof answer!=='string'||!answer||!Number.isInteger(start)||start<0) return false;
       const chars=Array.from(quote),end=start+Array.from(answer).length, alnum=/[\p{L}\p{N}]/u;
       if (chars.slice(start,end).join('')!==answer||alnum.test(chars[start-1]||'')||alnum.test(chars[end]||'')) return false;
+      if (item.kind === 'wording') {
+        const words = quote.match(/(?<![\p{L}\p{N}_])[A-Za-z]{4,}(?![\p{L}\p{N}_])/gu) || [];
+        return primary.lesson_format === 'single_source' && Array.isArray(distractors) && distractors.length === 3 &&
+          [answer, ...distractors].every(word => words.includes(word)) &&
+          new Set([answer, ...distractors].map(word => word.toLowerCase())).size === 4 &&
+          words.filter(word => word.toLowerCase() === answer.toLowerCase()).length === 1;
+      }
       if (![...quote.matchAll(/[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?/g)].some(m=>m[0]===answer&&Array.from(quote.slice(0,m.index)).length===start)) return false;
       return Array.isArray(distractors)&&distractors.length===3&&distractors.every(c=>typeof c==='string'&&
         c.trim()===c&&/^[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?$/.test(c)&&c.endsWith('%')===answer.endsWith('%'))&&
@@ -59,6 +67,10 @@ const ClinicalQuiz = (() => {
     const pack = cases.validateCaseSet(primary, primary.generated_quiz);
     const rows = [];
     const addIndependent = row => {
+      if (row.kind === 'wording') {
+        if (!rows.some(other => sourceReviewKey(row) === sourceReviewKey(other))) rows.push(row);
+        return;
+      }
       const values = excerptValues(row.quote);
       const [answer] = excerptValues(row.answer);
       if (rows.some(other => other.values.has(answer) || values.has(other.answerValue))) return;
@@ -66,7 +78,7 @@ const ClinicalQuiz = (() => {
     };
     for (const [, row] of sourceItems(primary)) addIndependent(row);
     const ground = cases.grounding(primary);
-    for (const quote of ground.excerpts) {
+    for (const quote of rows.some(row => row.kind === 'wording') ? [] : ground.excerpts) {
       if (rows.length >= 4) break;
       for (const match of quote.matchAll(/(?<![\p{L}\p{N}.,-])\d+%(?![\p{L}\p{N}])/gu)) {
         const start = Array.from(quote.slice(0, match.index)).length;
@@ -77,7 +89,7 @@ const ClinicalQuiz = (() => {
         if (rows.length >= 4) break;
       }
     }
-    const theory = rows.map(({pmid, source_url, quote, start, answer, distractors}) => {
+    const theory = rows.map(({pmid, source_url, quote, start, answer, distractors, kind}) => {
       const chars = Array.from(quote);
       const blank = chars.slice(0, start).join('') + ' ____ ' + chars.slice(start + Array.from(answer).length).join('');
       return {type: 'theory', ...(source_url ? {source_url} : {pmid}), quote, answer: 'A', ai_generated: false, tier: 'medium', phase: 'practice', skill: 0,
@@ -87,7 +99,15 @@ const ClinicalQuiz = (() => {
         explanation_en: 'Check the reported value against the outcome and population in the source sentence.',
         hint_vi: 'Chỗ trống mô tả kết quả nào? Loại phương án vừa chọn rồi đối chiếu lại cụm từ ngay cạnh chỗ trống.',
         hint_en: 'What result is the blank describing? Set aside your last choice and recheck the words immediately around the blank.',
-        options: [answer, ...distractors].map(n => ({vi: n, en: n}))};
+        options: [answer, ...distractors].map(n => ({vi: n, en: n})),
+        ...(kind === 'wording' ? {
+          stem_vi: `Từ nào hoàn thành câu trích nguyên văn? “${blank}”`,
+          stem_en: `Which word completes the verbatim excerpt? “${blank}”`,
+          explanation_vi: 'Đối chiếu từ được dùng trong trích đoạn nguyên văn.',
+          explanation_en: 'Check the exact word in the verbatim excerpt.',
+          hint_vi: 'Đọc các từ ngay trước và sau chỗ trống.',
+          hint_en: 'Read the words immediately before and after the blank.'
+        } : {})};
     });
     const applications = (pack?.items || []).map(item => ({...item, tier: 'hard', phase: 'practice', skill: theory.length ? 1 : 0,
       hint_vi: 'Bệnh nhân có đặc điểm nào quyết định việc áp dụng kết quả? Đối chiếu với nhóm đối tượng và kết quả trong câu hỏi.',
@@ -116,7 +136,8 @@ const ClinicalQuiz = (() => {
     if (ai.length && ai[0][0].startsWith('gen:')) return ai.map(([id])=>id);
     const ids = new Map();
     for (const [i, item] of sourceItems(primary)) {
-      if (!ids.has(item.quote)) ids.set(item.quote, `source:${i}`);
+      const key = sourceReviewKey(item);
+      if (!ids.has(key)) ids.set(key, `source:${i}`);
     }
     return [...ids.values(), ...ai.map(([id])=>id)];
   }
@@ -149,7 +170,7 @@ const ClinicalQuiz = (() => {
     if (matchesSourceQuestion(current,expected)) return {index:i,question:expected,keep:true};
     const old=sourceQuestion(primary,ref.slot_idx,i,lang,ref.difficulty);
     if (!matchesSourceQuestion(current,old)) return null;
-    const distinct=new Set(sourceItems(primary).slice(0,i).map(([,item])=>item.quote));
+    const distinct=new Set(sourceItems(primary).slice(0,i).map(([,item])=>sourceReviewKey(item)));
     const index=distinct.size;
     const question=reviewQuestion(primary,ref.slot_idx,index,lang,ref.difficulty);
     return {index,question,keep:false,revealed:state.question_revealed===true && question?.source_quote===current.source_quote};
@@ -177,7 +198,7 @@ const ClinicalQuiz = (() => {
       question_kind:kind,difficulty,subskill_idx:kind==='guideline'?0:1,
       required_subskills:[...new Set(items.map(([,item])=>sourceIdentity(item)===guideline?0:1))].sort(),
       option_kinds:Object.fromEntries(keys.map(k=>[k,kind])),
-      distractor_types:Object.fromEntries(keys.filter(k=>k!==correct).map(k=>[k,'numeric']))
+      distractor_types:Object.fromEntries(keys.filter(k=>k!==correct).map(k=>[k,item.kind === 'wording' ? 'wording' : 'numeric']))
     };
   }
   function build(primary,slotIdx,variantIdx,lang,difficulty='normal',sourceId=null) {

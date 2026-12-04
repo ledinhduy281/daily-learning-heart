@@ -370,7 +370,9 @@ def build_recent_lesson(pillar, date_str):
     passages = quiz_passages(source)
     if passages:
         lesson["quiz_mode"] = "source_excerpt"
-        lesson.update(build_source_quiz(source.get("pmid"), passages, source_url=source.get("source_url")))
+        lesson.update(build_source_quiz(source.get("pmid"), passages, source_url=source.get("source_url"),
+                                        wording_fallback=source["kind"] == "expert_consensus"
+                                        or (not url_only and not any("[[" in passage for passage in passages))))
     else:
         lesson["quiz_status"] = "awaiting_guideline_excerpts" if url_only else "awaiting_physician_excerpts"
         lesson["quiz_items"] = []

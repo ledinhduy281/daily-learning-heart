@@ -67,7 +67,8 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '', sourceU
     'Use huyết khối trong stent chắc chắn/có thể for definite/probable stent thrombosis; keep DOAC or use thuốc chống đông đường uống trực tiếp. Claim statistical significance only when the excerpt explicitly states it, not from a CI. ' +
     'For PCI, target lesion failure (thất bại tổn thương đích), target lesion revascularization (tái thông tổn thương đích), and target vessel revascularization (tái thông mạch đích) are distinct. Translate angiography guidance as hướng dẫn bằng chụp mạch and intracoronary imaging guidance as hướng dẫn bằng hình ảnh nội mạch. Never invent a dose. ' +
     'Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. Preserve the exact named effect measure; if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR, in both languages. ' +
-    'Do not repeat stems, endpoint definitions or estimates across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
+    'Do not repeat the concept being tested across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
+    'For sources without outcome figures, distinguish the stated scope, participants or perspectives, and what a proposed application assumes beyond the excerpt. Ground each correct claim in one cited sentence; do not turn stated scope into a recommendation or add role duties. ' +
     'Provide exactly 4 options. Do not prefix or mention option letters in option text or explanations (never say "Answer A"); only the answer field has the letter. Require one defensible answer. ' +
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
     'Lab concentrations such as mmol/L, mg/dL, and mEq/L are not doses. Fictional patient lab values in a stem do not need a regimen citation, but study thresholds must be supported by a cited excerpt. ' +
@@ -516,13 +517,13 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
           candidate = orderedCitations(candidate);
           reason = CaseQuiz.rejectReason(candidate, groundFor(candidate, ground));
         }
-        if (!filled && ['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative'].includes(reason)) {
+        if (!filled && ['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative', 'attribution'].includes(reason)) {
           const completed = completeCitation(item, ground, candidate);
           if (completed) { candidate = completed; reason = ''; }
         }
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
             items.some(q => q && stemKey(q['stem_' + l]) === stemKey(candidate['stem_' + l])))) reason = 'duplicate';
-        if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate))) reason = 'duplicate';
+        if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate, ground))) reason = 'duplicate';
         if (reason) {
           if (malformed) options.log(`Rejected case item ${slot + 1}: ${reason}; malformed reply shape`);
           else logRejected(options, 'case', slot, reason, candidate || item, ground);
