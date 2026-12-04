@@ -45,7 +45,8 @@ const document = consensusCase("What kind of evidence document is this?", "Đây
 const consensusBank = {version: CaseQuiz.CASE_SET_VERSION, set_id: "consensus-test", items: [viewpoints, population, document]};
 for (const item of consensusBank.items) assert.equal(CaseQuiz.rejectReason(item, consensusGround), "");
 assert.ok(CaseQuiz.validateCaseSet(consensus, consensusBank));
-assert.equal(quiz.sourceCourse({...consensus, generated_quiz: consensusBank}).items.length, 6);
+assert.equal(quiz.sourceCourse({...consensus, generated_quiz: consensusBank}).items.length, 5,
+  "three cases do not pad the theory bank when the excerpt supports only two distinct theory items");
 
 for (const [en, vi] of [
   ["The source requires simultaneous coordination.", "Nguồn đòi hỏi phối hợp đồng thời."],

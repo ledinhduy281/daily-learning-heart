@@ -1957,38 +1957,25 @@ window.EBM_BRIEFINGS_DATA = {
       "quiz_items": [
         {
           "pmid": "42910416",
-          "kind": "wording",
           "quote": "This scientific statement is intended to approach the patient undergoing aortic surgery from 3 different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
-          "answer": "anesthesiologist",
-          "start": 142,
+          "answer": "3",
+          "start": 93,
           "distractors": [
-            "perfusionist",
-            "scientific",
-            "undergoing"
+            "2",
+            "4",
+            "5"
           ]
         },
         {
           "pmid": "42910416",
           "kind": "wording",
           "quote": "This scientific statement is intended to approach the patient undergoing aortic surgery from 3 different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
-          "answer": "perfusionist",
-          "start": 168,
+          "answer": "aortic surgery",
+          "start": 73,
           "distractors": [
-            "anesthesiologist",
-            "scientific",
-            "undergoing"
-          ]
-        },
-        {
-          "pmid": "42910416",
-          "kind": "wording",
-          "quote": "This scientific statement is intended to approach the patient undergoing aortic surgery from 3 different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
-          "answer": "scientific",
-          "start": 5,
-          "distractors": [
-            "anesthesiologist",
-            "perfusionist",
-            "undergoing"
+            "mitral valve repair",
+            "coronary artery bypass grafting",
+            "pulmonary endarterectomy"
           ]
         }
       ],
@@ -2358,38 +2345,25 @@ window.EBM_BRIEFINGS_DATA = {
       "quiz_items": [
         {
           "pmid": "42910416",
-          "kind": "wording",
           "quote": "This scientific statement is intended to approach the patient undergoing aortic surgery from 3 different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
-          "answer": "anesthesiologist",
-          "start": 142,
+          "answer": "3",
+          "start": 93,
           "distractors": [
-            "perfusionist",
-            "scientific",
-            "undergoing"
+            "2",
+            "4",
+            "5"
           ]
         },
         {
           "pmid": "42910416",
           "kind": "wording",
           "quote": "This scientific statement is intended to approach the patient undergoing aortic surgery from 3 different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
-          "answer": "perfusionist",
-          "start": 168,
+          "answer": "aortic surgery",
+          "start": 73,
           "distractors": [
-            "anesthesiologist",
-            "scientific",
-            "undergoing"
-          ]
-        },
-        {
-          "pmid": "42910416",
-          "kind": "wording",
-          "quote": "This scientific statement is intended to approach the patient undergoing aortic surgery from 3 different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
-          "answer": "scientific",
-          "start": 5,
-          "distractors": [
-            "anesthesiologist",
-            "perfusionist",
-            "undergoing"
+            "mitral valve repair",
+            "coronary artery bypass grafting",
+            "pulmonary endarterectomy"
           ]
         }
       ],

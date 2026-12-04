@@ -3,7 +3,7 @@ import re
 import unicodedata
 
 from clinical_distractors import is_trial, rich_cards, numeric_targets
-from focused_quiz import WORDING_WORD
+from focused_quiz import valid_wording_choices
 
 
 def normalized(text):
@@ -83,11 +83,7 @@ def validated_source_items(primary):
         if quote[start:end] != answer or (start and quote[start - 1].isalnum()) or (end < len(quote) and quote[end].isalnum()):
             continue
         if item.get('kind') == 'wording':
-            words = [m[0] for m in WORDING_WORD.finditer(quote)]
-            if (primary.get('lesson_format') == 'single_source' and isinstance(choices, list) and len(choices) == 3
-                    and all(isinstance(c, str) and c in words for c in [answer, *choices])
-                    and len({c.lower() for c in [answer, *choices]}) == 4
-                    and sum(word.lower() == answer.lower() for word in words) == 1):
+            if primary.get('lesson_format') == 'single_source' and valid_wording_choices(quote, answer, choices):
                 items.append((i, item))
             continue
         if not any(m.start() == start and m[0] == answer for m in re.finditer(r'[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?', quote)):

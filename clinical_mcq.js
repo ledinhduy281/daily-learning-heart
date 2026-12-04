@@ -19,6 +19,19 @@ const ClinicalQuiz = (() => {
     return [[text,original],...replacements.map(r=>[text.slice(0,start)+r+text.slice(end),r])];
   }
   const sourceIdentity = source => source?.pmid || source?.source_url;
+  const wordingGroups = [
+    ['surgeon', 'anesthesiologist', 'perfusionist', 'intensivist', 'cardiologist', 'radiologist', 'neurologist'],
+    ['aortic surgery', 'mitral valve repair', 'coronary artery bypass grafting', 'pulmonary endarterectomy', 'catheter ablation'],
+    ['adults with hypertension', 'adults with diabetes', 'adults with atrial fibrillation', 'adults with chronic kidney disease', 'adults with heart failure'],
+    ['is recommended', 'should be considered', 'may be considered', 'is not recommended'],
+  ];
+  function validWordingChoices(quote, answer, choices) {
+    if (!Array.isArray(choices) || choices.length !== 3 || !choices.every(choice => typeof choice === 'string')) return false;
+    const values = [answer, ...choices].map(value => value.toLowerCase());
+    if (new Set(values).size !== 4 || !wordingGroups.some(group => values.every(value => group.includes(value)))) return false;
+    const occurrences = value => [...quote.toLowerCase().matchAll(new RegExp('(?<![\\p{L}\\p{N}_])' + value + '(?![\\p{L}\\p{N}_])', 'gu'))].length;
+    return occurrences(values[0]) === 1 && values.slice(1).every(value => occurrences(value) === 0);
+  }
   const sourceReviewKey = item => item.kind === 'wording' ? JSON.stringify([item.quote, item.start]) : item.quote;
   const guidelineSource = primary => primary.lesson_format === 'single_source'
     ? (primary.primary_source?.kind === 'guideline' ? primary.primary_source : null)
@@ -44,13 +57,7 @@ const ClinicalQuiz = (() => {
       if (typeof answer!=='string'||!answer||!Number.isInteger(start)||start<0) return false;
       const chars=Array.from(quote),end=start+Array.from(answer).length, alnum=/[\p{L}\p{N}]/u;
       if (chars.slice(start,end).join('')!==answer||alnum.test(chars[start-1]||'')||alnum.test(chars[end]||'')) return false;
-      if (item.kind === 'wording') {
-        const words = quote.match(/(?<![\p{L}\p{N}_])[A-Za-z]{4,}(?![\p{L}\p{N}_])/gu) || [];
-        return primary.lesson_format === 'single_source' && Array.isArray(distractors) && distractors.length === 3 &&
-          [answer, ...distractors].every(word => words.includes(word)) &&
-          new Set([answer, ...distractors].map(word => word.toLowerCase())).size === 4 &&
-          words.filter(word => word.toLowerCase() === answer.toLowerCase()).length === 1;
-      }
+      if (item.kind === 'wording') return primary.lesson_format === 'single_source' && validWordingChoices(quote, answer, distractors);
       if (![...quote.matchAll(/[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?/g)].some(m=>m[0]===answer&&Array.from(quote.slice(0,m.index)).length===start)) return false;
       return Array.isArray(distractors)&&distractors.length===3&&distractors.every(c=>typeof c==='string'&&
         c.trim()===c&&/^[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?$/.test(c)&&c.endsWith('%')===answer.endsWith('%'))&&
@@ -101,10 +108,10 @@ const ClinicalQuiz = (() => {
         hint_en: 'What result is the blank describing? Set aside your last choice and recheck the words immediately around the blank.',
         options: [answer, ...distractors].map(n => ({vi: n, en: n})),
         ...(kind === 'wording' ? {
-          stem_vi: `Từ nào hoàn thành câu trích nguyên văn? “${blank}”`,
-          stem_en: `Which word completes the verbatim excerpt? “${blank}”`,
-          explanation_vi: 'Đối chiếu từ được dùng trong trích đoạn nguyên văn.',
-          explanation_en: 'Check the exact word in the verbatim excerpt.',
+          stem_vi: `Cụm từ nào hoàn thành câu trích nguyên văn? “${blank}”`,
+          stem_en: `Which wording completes the verbatim excerpt? “${blank}”`,
+          explanation_vi: 'Đối chiếu cách diễn đạt trong trích đoạn nguyên văn.',
+          explanation_en: 'Check the exact wording in the verbatim excerpt.',
           hint_vi: 'Đọc các từ ngay trước và sau chỗ trống.',
           hint_en: 'Read the words immediately before and after the blank.'
         } : {})};
