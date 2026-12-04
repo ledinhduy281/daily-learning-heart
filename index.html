@@ -9228,7 +9228,7 @@
         available(b) {
           const sets = b?.id ? globalThis.window?.EBM_QUIZ_SETS?.sets?.[b.id] : null;
           if (!Array.isArray(sets)) return [];
-          const caseSets = sets.map(s => CaseQuiz.validateCaseSet(b, s)).filter(Boolean).slice(0, 3);
+          const caseSets = sets.map(s => ClinicalQuiz.validatePlayableCaseSet(b, s)).filter(Boolean).slice(0, 3);
           if (caseSets.length || b.lesson_format === "single_source") return caseSets;
           const courses = sets.map(s => CaseQuiz.validateCourse(b, s)).filter(Boolean);
           return courses.length ? courses : sets.filter(s => {

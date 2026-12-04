@@ -31,7 +31,7 @@ const requestBody = options => {
   return body;
 };
 
-function fakeGroq(faults = [], roundOffset = 0, source = lesson) {
+function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
   const calls = [];
   let round = -1, questions, submitted, repaired = 0;
   const prefixes = ["A. ", "(B) ", "C) ", "D: "];
@@ -97,11 +97,11 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson) {
     if (!repair) {
       repaired = 0;
       submitted = [];
-      questions = course(++round + 1 + roundOffset).items.filter(i => i.type === "case").slice(0, 3);
-      assert.match(system, /exactly 3 bilingual clinical application case questions \(no theory questions\)/);
+      questions = course(++round + 1 + roundOffset).items.filter(i => i.type === "case").slice(0, count);
+      assert.ok(system.includes("exactly " + count + " bilingual clinical application case questions (no theory questions)"));
     } else repaired++;
     const requested = repair && JSON.parse(repair);
-    const slots = requested ? requested.map(p => p.slot) : [1, 2, 3];
+    const slots = requested ? requested.map(p => p.slot) : Array.from({length: count}, (_, i) => i + 1);
     calls.push({mode: repair ? "repair" : "generate", slots, estimated});
     assert.equal(body.max_tokens, slots.length * 850);
     const prior = JSON.parse(user.split("PRIOR STEMS (do not repeat): ").at(-1));
@@ -516,7 +516,12 @@ const quiet = () => {};
 
   const afPmid = "42669062";
   const afQuote = "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).";
-  const afLesson = {...lesson, primary_source: {...lesson.primary_source, pmid: afPmid}, quiz_source_texts: {[afPmid]: [afQuote]}};
+  const afData = {window: {}};
+  vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), afData);
+  const afTheory = Object.values(afData.window.EBM_BRIEFINGS_DATA.focused_lessons)
+    .find(b => b.primary_source.pmid === afPmid);
+  const afLesson = {...lesson, primary_source: {...lesson.primary_source, pmid: afPmid}, quiz_items: afTheory.quiz_items,
+    quiz_source_texts: {[afPmid]: [afQuote, ...afTheory.quiz_source_texts[afPmid]]}};
   publishLessons([afLesson]);
   const afCases = ["Considering the cited analysis", "When discussing trial evidence", "During a clinical review"].map((intro, i) => ({
     type: "case", pmid: afPmid, excerpt: 1, answer: "A",
@@ -689,6 +694,38 @@ const quiet = () => {};
   assert.equal(read()[nextId], undefined, "neither theory sets nor partial sets are published");
   assert.ok(ClinicalQuiz.sourceCourse(nextLesson).items.every(q => q.type === "theory"));
   assert.equal(read()[id].length, 3, "earlier lessons keep their sets");
+
+  const previousPacks = fs.readFileSync(setPath, "utf8");
+  const sparse = {...nextLesson, quiz_items: lesson.quiz_items.filter(item => ["70", "0.70"].includes(item.answer))};
+  assert.equal(ClinicalQuiz.clinicalCount(sparse), 4);
+  publishLessons([lesson, sparse]);
+  const fourCases = fakeGroq(["repair"], 300, sparse, 4);
+  assert.equal(await main({root, env, date: nextDate, fetchImpl: fourCases.fetchImpl, log: quiet}), 3);
+  const fourCaseSets = Array.from(read()[nextId]);
+  assert.ok(fourCases.calls.some(({mode, slots}) => mode === "solve" && slots.includes(4)));
+  for (const set of fourCaseSets) {
+    assert.equal(set.items.length, 4);
+    assert.ok(ClinicalQuiz.validatePlayableCaseSet(sparse, set));
+    assert.equal(ClinicalQuiz.validatePlayableCaseSet(sparse, {...set, items: set.items.slice(0, 3)}), null);
+  }
+  const tutorSource = fs.readFileSync(require.resolve("../index.html"), "utf8");
+  const startTutor = tutorSource.indexOf("const SocraticTutor =");
+  const startPacks = tutorSource.indexOf("quizSets:", startTutor);
+  const endPacks = tutorSource.indexOf("isBusy:", startPacks);
+  const storage = new Map();
+  const packPicker = vm.runInNewContext("const SocraticTutor = {store: {}, " +
+    tutorSource.slice(startPacks, endPacks) + "};SocraticTutor.quizSets", {
+    CaseQuiz, ClinicalQuiz, window: {EBM_QUIZ_SETS: {sets: {[nextId]: fourCaseSets}},
+      localStorage: {getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v)}},
+  });
+  const freshDevice = packPicker.attach({...sparse});
+  const six = ClinicalQuiz.sourceCourse(freshDevice);
+  assert.deepEqual(six.items.map(item => item.type), ["theory", "case", "theory", "case", "case", "case"]);
+  assert.equal(packPicker.pressesLeft(), 2, "the initial 2/4 set is free on a fresh device");
+  assert.equal(CaseQuiz.courseQuestion(six, {index: 5}, "vi").case_type, "case");
+  fs.writeFileSync(setPath, previousPacks);
+  publishLessons([lesson, nextLesson]);
+  console.log("Sparse theory: four independently solved cases publish and fresh devices open the six-question set: OK");
 
   const upstreamLogs = [];
   const rateLimit = () => new Response(JSON.stringify({error: {message: "Rate limit reached"}}),
@@ -1037,7 +1074,8 @@ const quiet = () => {};
         calls.push("generate");
         return reply(question === dec03Case ? question : {questions: [question]});
       }}), 0, "an incomplete set is never published");
-    assert.deepEqual(calls, expectsSolve ? ["generate", "solve", [2, 3]] : ["generate", [1, 2, 3]]);
+    const slots = source === endpointLesson ? [1, 2, 3, 4] : [1, 2, 3];
+    assert.deepEqual(calls, expectsSolve ? ["generate", "solve", slots.slice(1)] : ["generate", slots]);
     if (expectedReason) assert.ok(rejections.some(m => m.startsWith(`Rejected case item 1: ${expectedReason};`)));
   }
   console.log("December 3 citation fill: unique RR or endpoint reaches re-solve; repeated or absent figures, unsupported mortality and blank items still need repair: OK");

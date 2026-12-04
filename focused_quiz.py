@@ -50,6 +50,8 @@ EXCERPTS = {
 
 WORDING_GROUPS = {
     "role": ("surgeon", "anesthesiologist", "perfusionist", "intensivist", "cardiologist", "radiologist", "neurologist"),
+    "respiratory_support": ("single-lung ventilation", "two-lung ventilation", "continuous positive airway pressure",
+                            "high-flow nasal oxygen"),
     "procedure": ("aortic surgery", "mitral valve repair", "coronary artery bypass grafting",
                   "pulmonary endarterectomy", "catheter ablation"),
     "population": ("adults with hypertension", "adults with diabetes", "adults with atrial fibrillation",
@@ -58,6 +60,27 @@ WORDING_GROUPS = {
 }
 WORDING_SENTENCE = re.compile(r"[^;!?]+?(?:\.(?!\d)|[;!?]|$)")
 VIEWPOINT_COUNT = re.compile(r"^\s+(?:different\s+)?(?:viewpoints|perspectives|roles)\b", re.I)
+EXCERPT_NUMBER = re.compile(r"(?:\d{1,3}(?:[, \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?")
+
+
+def excerpt_numbers(text):
+    return {float(re.sub(r"[, \u00a0\u202f](?=\d{3}(?!\d))", "", value).replace(",", "."))
+            for value in EXCERPT_NUMBER.findall(text)}
+
+
+def independent_numeric_rows(items):
+    independent = []
+    for item in items:
+        values = excerpt_numbers(item["quote"])
+        answer = next(iter(excerpt_numbers(item["answer"])))
+        if not any(answer in other_values or other_answer in values for other_values, other_answer in independent):
+            independent.append((values, answer))
+    return independent
+
+
+def theory_count(items):
+    wording = {(item["quote"], item["start"]) for item in items if item.get("kind") == "wording"}
+    return len(wording) + len(independent_numeric_rows(item for item in items if item.get("kind") != "wording"))
 
 
 def wording_occurrences(text, phrase):
@@ -78,8 +101,7 @@ def wording_rows(passages, identity, numeric_rows, limit):
     counted_roles = {item["quote"] for item in numeric_rows
                      if VIEWPOINT_COUNT.match(item["quote"][item["start"] + len(item["answer"]):])}
     candidates = []
-    used_concepts = set()
-    for quote in sorted(dict.fromkeys(passages), key=lambda text: text in used_quotes):
+    for quote in dict.fromkeys(passages):
         for sentence in WORDING_SENTENCE.finditer(quote):
             for category, group in WORDING_GROUPS.items():
                 if category == "role" and quote in counted_roles:
@@ -89,18 +111,23 @@ def wording_rows(passages, identity, numeric_rows, limit):
                 choices = [phrase for phrase in group if not wording_occurrences(quote, phrase)][:3]
                 for phrase, match in present:
                     concept = (category, tuple(term for term, _ in present) if category == "role" else phrase)
-                    if concept in used_concepts or not valid_wording_choices(quote, match[0], choices):
+                    if not valid_wording_choices(quote, match[0], choices):
                         continue
-                    candidates.append({**identity, "kind": "wording", "quote": quote,
+                    candidates.append((concept, {**identity, "kind": "wording", "quote": quote,
                                        "answer": match[0], "start": sentence.start() + match.start(),
-                                       "distractors": [c.capitalize() if match[0][0].isupper() else c for c in choices]})
-                    used_concepts.add(concept)
+                                       "distractors": [c.capitalize() if match[0][0].isupper() else c for c in choices]}))
                     break
-    spread, reused = [], []
-    for item in candidates:
-        (reused if item["quote"] in used_quotes else spread).append(item)
-        used_quotes.add(item["quote"])
-    return (spread + reused)[:limit]
+    rows, used_concepts = [], set()
+    for require_new_quote in (True, False):
+        for concept, item in candidates:
+            if concept in used_concepts or (require_new_quote and item["quote"] in used_quotes):
+                continue
+            rows.append(item)
+            used_quotes.add(item["quote"])
+            used_concepts.add(concept)
+            if len(rows) == limit:
+                return rows
+    return rows
 
 
 def build_source_quiz(pmid, marked_passages=None, *, source_url=None, wording_fallback=False):
@@ -120,7 +147,6 @@ def build_source_quiz(pmid, marked_passages=None, *, source_url=None, wording_fa
             distractors = [f"{float(number) + n * step:{grouping}.{decimals}f}{suffix}" for n in offsets]
             items.append({**identity, "quote": quote, "answer": answer,
                           "start": match.start() - 4 * index, "distractors": distractors})
-    numeric_passages = len({item["quote"] for item in items})
-    if wording_fallback and numeric_passages < 3:
-        items.extend(wording_rows(passages, identity, items, 3 - numeric_passages))
+    if wording_fallback and (missing := 3 - theory_count(items)) > 0:
+        items.extend(wording_rows(passages, identity, items, missing))
     return {"quiz_source_texts": {source_url if source_url is not None else pmid: passages}, "quiz_items": items}

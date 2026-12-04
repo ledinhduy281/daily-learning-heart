@@ -1,4 +1,6 @@
 import copy
+import datetime
+import io
 import json
 import unittest
 from pathlib import Path
@@ -20,6 +22,33 @@ GUIDELINE_PDF = ("https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/h
 
 
 class RecentLessonTests(unittest.TestCase):
+    def test_sparse_theory_refresh_adds_verbatim_pubmed_sentence_without_a_model(self):
+        import fetch_daily_ebm as app
+
+        date = "2026-12-04"
+        pillar = PILLARS[8]
+        reviewed = SOURCES[9]
+        fixture = Path(__file__).with_name("fixtures").joinpath("pubmed_42910416.xml").read_bytes()
+        abstract = fixture.decode().split("<AbstractText>")[1].split("</AbstractText>")[0]
+        with patch.dict(SOURCES, {9: {**reviewed, "quiz": reviewed["quiz"][:1]}}):
+            base = build_recent_lesson(pillar, date)
+            self.assertEqual(len(base["quiz_items"]), 2)
+            with patch.object(app, "_today_vn", return_value=datetime.date.fromisoformat(date)), \
+                 patch.object(app, "load_existing_briefings", return_value=[]), \
+                 patch.object(app, "load_rotation_state", return_value={}), \
+                 patch.object(app, "save_rotation_state"), patch.object(app, "save_briefings_js"), \
+                 patch.object(app.urllib.request, "urlopen", return_value=io.BytesIO(fixture)) as efetch:
+                lesson = app.refresh_today_briefing(force=True)["briefing"]
+            efetch.assert_called_once_with(
+                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=42910416&retmode=xml", timeout=10)
+            validate_lesson(lesson, pillar, date)
+        supplement, = lesson["source_excerpts"][1:]
+        self.assertIn(supplement["text"], abstract)
+        self.assertEqual(supplement["pmid"], "42910416")
+        self.assertEqual(supplement["text"], reviewed["quiz"][1])
+        self.assertEqual(lesson["source_excerpts"][:1], base["source_excerpts"])
+        self.assertEqual({item["answer"] for item in lesson["quiz_items"]}, {"3", "aortic surgery", "single-lung ventilation"})
+
     def guideline_fixture(self, *, with_excerpt=True, with_secondary=True):
         line = {"text": "Synthetic test sentence with [[120]] units.", "strength": "Strong for",
                 "recommendation": 4, "locator": "p. 12"}

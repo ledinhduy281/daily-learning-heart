@@ -266,7 +266,7 @@ for (const source of [...bundle.briefings, ...Object.values(bundle.focused_lesso
 }
 const consensus = bundle.briefings.find(b => b.id === "ebm-2026-12-04-p9-focused");
 const wording = ClinicalQuiz.sourceCourse(consensus).items;
-assert.deepEqual(wording.map(q => q.options[0].en), ["3", "aortic surgery"]);
+assert.deepEqual(wording.map(q => q.options[0].en).sort(), ["3", "aortic surgery", "single-lung ventilation"]);
 for (const [index, item] of wording.entries()) {
   assert.ok(item.type === "theory" && !item.ai_generated);
   assert.ok(consensus.quiz_source_texts[item.pmid].includes(item.quote));

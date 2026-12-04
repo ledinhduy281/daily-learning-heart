@@ -1169,9 +1169,10 @@ const CaseQuiz = (() => {
     });
   }
 
-  function validateCaseSet(lesson, set) {
+  function validateCaseSet(lesson, set, expectedCount = CASES_PER_SET) {
     if (lesson?.quiz_mode !== 'source_excerpt' || set?.version !== CASE_SET_VERSION ||
-        typeof set.set_id !== 'string' || !set.set_id.trim() || !Array.isArray(set.items) || set.items.length !== CASES_PER_SET) return null;
+        !Number.isInteger(expectedCount) || expectedCount < CASES_PER_SET || expectedCount > 6 ||
+        typeof set.set_id !== 'string' || !set.set_id.trim() || !Array.isArray(set.items) || set.items.length !== expectedCount) return null;
     const ground = grounding(lesson);
     const seen = {vi: new Set(), en: new Set()};
     const items = [];

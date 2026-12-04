@@ -5,6 +5,7 @@ const path = require('path');
 const vm = require('vm');
 const {createHash} = require('node:crypto');
 const CaseQuiz = require('./case_quiz.js');
+const ClinicalQuiz = require('./clinical_mcq.js');
 
 const ROOT = __dirname;
 const SETS_PER_LESSON = 3, MAX_ROUNDS = 6, KEEP_LESSONS = 30;
@@ -15,7 +16,7 @@ const PRIMARY_MODEL = 'openai/gpt-oss-120b', FALLBACK_MODEL = 'openai/gpt-oss-20
 const THIRD_MODEL = 'qwen/qwen3.8-27b';
 const DAILY_LIMIT = Symbol('daily token limit');
 const RUN_TOKEN_BUDGET = Symbol('quiz run token budget');
-const {CASE_SET_VERSION, CASES_PER_SET} = CaseQuiz;
+const {CASE_SET_VERSION} = CaseQuiz;
 
 const vnDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(d);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -469,8 +470,8 @@ function logReplyShape(log, reply, finishReason, questions) {
   log(`Groq case response shape: ${JSON.stringify(summary)}`);
 }
 
-async function buildCaseSet(ground, excerpts, header, seen, options) {
-  const items = Array(CASES_PER_SET).fill(null);
+async function buildCaseSet(ground, excerpts, header, seen, options, clinicalCount) {
+  const items = Array(clinicalCount).fill(null);
   let pending = items.map((_, slot) => ({slot}));
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt === 2 && !items.some(Boolean)) break;
@@ -562,6 +563,7 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
 async function buildSets(lesson, existing, options) {
   const {log, gate, models} = options;
   const ground = CaseQuiz.grounding(lesson);
+  const clinicalCount = ClinicalQuiz.clinicalCount(lesson);
   const excerpts = ground.excerpts.slice(0, 8);
   const examples = sourceExamples(excerpts);
   const citation = ground.source_url ? ground.citation : `PMID ${ground.pmid}`;
@@ -574,7 +576,7 @@ async function buildSets(lesson, existing, options) {
   let modelIndex = 0;
   for (let round = 0; round < MAX_ROUNDS && sets.length < SETS_PER_LESSON && gate.timeLeft() > 0; round++) {
     const model = models[modelIndex];
-    const {items, problem} = await buildCaseSet(ground, excerpts, header, seen, {...options, model, examples});
+    const {items, problem} = await buildCaseSet(ground, excerpts, header, seen, {...options, model, examples}, clinicalCount);
     if (problem) {
       reasons[problem] = (reasons[problem] || 0) + 1;
       if (problem === 'token-budget') break;
@@ -591,7 +593,7 @@ async function buildSets(lesson, existing, options) {
       continue;
     }
     const signature = createHash('sha256').update(JSON.stringify(items)).digest('hex').slice(0, 12);
-    const set = CaseQuiz.validateCaseSet(lesson, {version: CASE_SET_VERSION, set_id: `${lesson.date}-cases-${signature}`, model, items});
+    const set = CaseQuiz.validateCaseSet(lesson, {version: CASE_SET_VERSION, set_id: `${lesson.date}-cases-${signature}`, model, items}, clinicalCount);
     if (!set) { reasons.set = (reasons.set || 0) + 1; continue; }
     for (const item of set.items) for (const l of ['en', 'vi']) seen[l].add(stemKey(item['stem_' + l]));
     sets.push(set);
@@ -623,7 +625,7 @@ async function main({root = ROOT, env = process.env, fetchImpl = globalThis.fetc
   const store = loadScript(out, 'EBM_QUIZ_SETS') || {sets: {}};
   store.sets = store.sets && typeof store.sets === 'object' ? store.sets : {};
   const previous = Array.isArray(store.sets[lesson.id]) ? store.sets[lesson.id] : [];
-  const valid = previous.map(s => CaseQuiz.validateCaseSet(lesson, s)).filter(Boolean);
+  const valid = previous.map(s => ClinicalQuiz.validatePlayableCaseSet(lesson, s)).filter(Boolean);
   const regenerate = env.REGENERATE_QUIZ_SETS === 'true';
   const existing = regenerate ? [] : valid;
   if (regenerate) log(`Regenerating case sets for ${lesson.id}.`);
