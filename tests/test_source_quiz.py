@@ -6,6 +6,7 @@ from unittest.mock import patch
 import fetch_daily_ebm as app
 from clinical_mcq import build_mcq, validated_source_items
 from focused_lessons import build_focused_templates
+from focused_quiz import build_source_quiz
 from socratic_quiz import turn
 
 
@@ -29,6 +30,43 @@ class SourceQuizTests(unittest.TestCase):
                     self.assertIn(item["quote"], question["explanation"])
                     self.assertIn("____", question["question"])
                     self.assertNotIn(item["quote"], question["question"])
+
+    def test_consensus_without_figures_has_three_verbatim_wording_questions(self):
+        pmid = "42910416"
+        passage = "This scientific statement approaches patients undergoing aortic surgery from the viewpoints of the surgeon, the anesthesiologist, and the perfusionist."
+        passages = [
+            passage,
+            "The statement addresses adults with hypertension.",
+            "Routine monitoring is recommended.",
+        ]
+        quiz = build_source_quiz(pmid, passages, wording_fallback=True)
+        self.assertEqual(quiz, build_source_quiz(pmid, passages, wording_fallback=True))
+        self.assertEqual([row["quote"] for row in quiz["quiz_items"]], passages)
+        lesson = {"primary_source": {"pmid": pmid}, "quiz_mode": "source_excerpt", "lesson_format": "single_source", **quiz}
+        self.assertEqual(len(validated_source_items(lesson)), 3)
+        for lang in ("vi", "en"):
+            _, state, _ = turn(lesson, {}, lang, "start_diagnostic")
+            for row in quiz["quiz_items"]:
+                question = state["current_question"]
+                answer = next(option["text"] for option in question["options"] if option["key"] == question["correct_key"])
+                self.assertEqual(answer, row["answer"])
+                self.assertEqual(question["source_quote"], row["quote"])
+                self.assertIn(row["quote"], question["explanation"])
+                _, state, _ = turn(lesson, state, lang, "answer", selected_choice=question["correct_key"])
+            self.assertEqual(state["phase"], "complete")
+
+    def test_wording_fallback_preserves_counts_and_does_not_split_one_role_list_into_multiple_ideas(self):
+        passage = "This scientific statement discusses aortic surgery with the surgeon, the anesthesiologist, and the perfusionist."
+        repeated_roles = "The perfusionist, anesthesiologist, and surgeon have different viewpoints."
+        no_numbers = build_source_quiz("42910416", [passage, repeated_roles], wording_fallback=True)
+        self.assertEqual([row["answer"] for row in no_numbers["quiz_items"]], ["surgeon", "aortic surgery"])
+        self.assertEqual(no_numbers["quiz_items"][0]["distractors"], ["intensivist", "cardiologist", "radiologist"])
+        counted = passage.replace("with the surgeon", "from [[3]] different viewpoints: the surgeon")
+        with_number = build_source_quiz("42910416", [counted], wording_fallback=True)
+        self.assertEqual([row["answer"] for row in with_number["quiz_items"]], ["3", "aortic surgery"])
+        self.assertEqual(with_number["quiz_items"][0], build_source_quiz("42910416", [counted])["quiz_items"][0])
+        self.assertEqual(with_number["quiz_items"][1]["distractors"],
+                         ["mitral valve repair", "coronary artery bypass grafting", "pulmonary endarterectomy"])
 
     def test_rejects_missing_source_mismatched_pmid_wrong_answer_offset_and_duplicate_choices(self):
         base = self.lesson["quiz_items"][0]

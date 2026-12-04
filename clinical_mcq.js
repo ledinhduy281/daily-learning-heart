@@ -19,6 +19,21 @@ const ClinicalQuiz = (() => {
     return [[text,original],...replacements.map(r=>[text.slice(0,start)+r+text.slice(end),r])];
   }
   const sourceIdentity = source => source?.pmid || source?.source_url;
+  const wordingGroups = [
+    ['surgeon', 'anesthesiologist', 'perfusionist', 'intensivist', 'cardiologist', 'radiologist', 'neurologist'],
+    ['single-lung ventilation', 'two-lung ventilation', 'continuous positive airway pressure', 'high-flow nasal oxygen'],
+    ['aortic surgery', 'mitral valve repair', 'coronary artery bypass grafting', 'pulmonary endarterectomy', 'catheter ablation'],
+    ['adults with hypertension', 'adults with diabetes', 'adults with atrial fibrillation', 'adults with chronic kidney disease', 'adults with heart failure'],
+    ['is recommended', 'should be considered', 'may be considered', 'is not recommended'],
+  ];
+  function validWordingChoices(quote, answer, choices) {
+    if (!Array.isArray(choices) || choices.length !== 3 || !choices.every(choice => typeof choice === 'string')) return false;
+    const values = [answer, ...choices].map(value => value.toLowerCase());
+    if (new Set(values).size !== 4 || !wordingGroups.some(group => values.every(value => group.includes(value)))) return false;
+    const occurrences = value => [...quote.toLowerCase().matchAll(new RegExp('(?<![\\p{L}\\p{N}_])' + value + '(?![\\p{L}\\p{N}_])', 'gu'))].length;
+    return occurrences(values[0]) === 1 && values.slice(1).every(value => occurrences(value) === 0);
+  }
+  const sourceReviewKey = item => item.kind === 'wording' ? JSON.stringify([item.quote, item.start]) : item.quote;
   const guidelineSource = primary => primary.lesson_format === 'single_source'
     ? (primary.primary_source?.kind === 'guideline' ? primary.primary_source : null)
     : primary.guideline_evolution?.current_guideline;
@@ -43,6 +58,7 @@ const ClinicalQuiz = (() => {
       if (typeof answer!=='string'||!answer||!Number.isInteger(start)||start<0) return false;
       const chars=Array.from(quote),end=start+Array.from(answer).length, alnum=/[\p{L}\p{N}]/u;
       if (chars.slice(start,end).join('')!==answer||alnum.test(chars[start-1]||'')||alnum.test(chars[end]||'')) return false;
+      if (item.kind === 'wording') return primary.lesson_format === 'single_source' && validWordingChoices(quote, answer, distractors);
       if (![...quote.matchAll(/[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?/g)].some(m=>m[0]===answer&&Array.from(quote.slice(0,m.index)).length===start)) return false;
       return Array.isArray(distractors)&&distractors.length===3&&distractors.every(c=>typeof c==='string'&&
         c.trim()===c&&/^[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?%?$/.test(c)&&c.endsWith('%')===answer.endsWith('%'))&&
@@ -54,30 +70,45 @@ const ClinicalQuiz = (() => {
     return new Set(values.map(value => Number(value.replace(/[, \u00a0\u202f](?=\d{3}(?!\d))/g, '').replace(',', '.'))));
   }
 
-  function sourceCourse(primary) {
-    if (primary?.quiz_mode !== 'source_excerpt' || primary.lesson_format !== 'single_source') return null;
-    const pack = cases.validateCaseSet(primary, primary.generated_quiz);
+  const QUESTIONS_PER_SET = 6, MAX_THEORY_PER_SET = 3;
+
+  function sourceTheoryRows(primary, ground = cases.grounding(primary)) {
     const rows = [];
     const addIndependent = row => {
+      if (rows.length >= MAX_THEORY_PER_SET) return;
+      if (row.kind === 'wording') {
+        if (!rows.some(other => sourceReviewKey(row) === sourceReviewKey(other))) rows.push(row);
+        return;
+      }
       const values = excerptValues(row.quote);
       const [answer] = excerptValues(row.answer);
-      if (rows.some(other => other.values.has(answer) || values.has(other.answerValue))) return;
+      if (rows.some(other => other.values?.has(answer) || values.has(other.answerValue))) return;
       rows.push({...row, values, answerValue: answer});
     };
     for (const [, row] of sourceItems(primary)) addIndependent(row);
-    const ground = cases.grounding(primary);
-    for (const quote of ground.excerpts) {
-      if (rows.length >= 4) break;
+    for (const quote of rows.some(row => row.kind === 'wording') ? [] : ground.excerpts) {
+      if (rows.length >= MAX_THEORY_PER_SET) break;
       for (const match of quote.matchAll(/(?<![\p{L}\p{N}.,-])\d+%(?![\p{L}\p{N}])/gu)) {
         const start = Array.from(quote.slice(0, match.index)).length;
         const answer = match[0];
         const choices = alternatives(quote, true, {numeric: true, value: answer.slice(0, -1), start: match.index, end: match.index + answer.length - 1});
         const identity = ground.source_url ? {source_url: ground.source_url} : {pmid: ground.pmid};
         addIndependent({...identity, quote, start, answer, distractors: choices.slice(1).map(([, n]) => n + '%')});
-        if (rows.length >= 4) break;
+        if (rows.length >= MAX_THEORY_PER_SET) break;
       }
     }
-    const theory = rows.map(({pmid, source_url, quote, start, answer, distractors}) => {
+    return rows;
+  }
+
+  const clinicalCount = primary => QUESTIONS_PER_SET - sourceTheoryRows(primary).length;
+  const validatePlayableCaseSet = (primary, set) => cases.validateCaseSet(primary, set, clinicalCount(primary));
+
+  function sourceCourse(primary) {
+    if (primary?.quiz_mode !== 'source_excerpt' || primary.lesson_format !== 'single_source') return null;
+    const ground = cases.grounding(primary);
+    const rows = sourceTheoryRows(primary, ground);
+    const pack = cases.validateCaseSet(primary, primary.generated_quiz, QUESTIONS_PER_SET - rows.length);
+    const theory = rows.map(({pmid, source_url, quote, start, answer, distractors, kind}) => {
       const chars = Array.from(quote);
       const blank = chars.slice(0, start).join('') + ' ____ ' + chars.slice(start + Array.from(answer).length).join('');
       return {type: 'theory', ...(source_url ? {source_url} : {pmid}), quote, answer: 'A', ai_generated: false, tier: 'medium', phase: 'practice', skill: 0,
@@ -87,7 +118,15 @@ const ClinicalQuiz = (() => {
         explanation_en: 'Check the reported value against the outcome and population in the source sentence.',
         hint_vi: 'Chỗ trống mô tả kết quả nào? Loại phương án vừa chọn rồi đối chiếu lại cụm từ ngay cạnh chỗ trống.',
         hint_en: 'What result is the blank describing? Set aside your last choice and recheck the words immediately around the blank.',
-        options: [answer, ...distractors].map(n => ({vi: n, en: n}))};
+        options: [answer, ...distractors].map(n => ({vi: n, en: n})),
+        ...(kind === 'wording' ? {
+          stem_vi: `Cụm từ nào hoàn thành câu trích nguyên văn? “${blank}”`,
+          stem_en: `Which wording completes the verbatim excerpt? “${blank}”`,
+          explanation_vi: 'Đối chiếu cách diễn đạt trong trích đoạn nguyên văn.',
+          explanation_en: 'Check the exact wording in the verbatim excerpt.',
+          hint_vi: 'Đọc các từ ngay trước và sau chỗ trống.',
+          hint_en: 'Read the words immediately before and after the blank.'
+        } : {})};
     });
     const applications = (pack?.items || []).map(item => ({...item, tier: 'hard', phase: 'practice', skill: theory.length ? 1 : 0,
       hint_vi: 'Bệnh nhân có đặc điểm nào quyết định việc áp dụng kết quả? Đối chiếu với nhóm đối tượng và kết quả trong câu hỏi.',
@@ -106,7 +145,7 @@ const ClinicalQuiz = (() => {
     const generated=set?.version===undefined&&typeof set?.set_id==='string'?cases.validateSet(primary,set.items):[];
     if (generated.length) return generated.map((item,i)=>[`gen:${set.set_id}:${i}`,item]);
     const ground=cases.grounding(primary);
-    const pack=ground.source_url && cases.validateCaseSet(primary,set);
+    const pack=ground.source_url && validatePlayableCaseSet(primary,set);
     if (pack) return pack.items.map((item,i)=>[`case:${pack.set_id}:${i}`,item]);
     return (Array.isArray(primary.case_quiz_items)?primary.case_quiz_items:[]).map((item,i)=>[`case:${i}`,item])
       .filter(([,item])=>cases.validItem(item,ground));
@@ -116,7 +155,8 @@ const ClinicalQuiz = (() => {
     if (ai.length && ai[0][0].startsWith('gen:')) return ai.map(([id])=>id);
     const ids = new Map();
     for (const [i, item] of sourceItems(primary)) {
-      if (!ids.has(item.quote)) ids.set(item.quote, `source:${i}`);
+      const key = sourceReviewKey(item);
+      if (!ids.has(key)) ids.set(key, `source:${i}`);
     }
     return [...ids.values(), ...ai.map(([id])=>id)];
   }
@@ -149,7 +189,7 @@ const ClinicalQuiz = (() => {
     if (matchesSourceQuestion(current,expected)) return {index:i,question:expected,keep:true};
     const old=sourceQuestion(primary,ref.slot_idx,i,lang,ref.difficulty);
     if (!matchesSourceQuestion(current,old)) return null;
-    const distinct=new Set(sourceItems(primary).slice(0,i).map(([,item])=>item.quote));
+    const distinct=new Set(sourceItems(primary).slice(0,i).map(([,item])=>sourceReviewKey(item)));
     const index=distinct.size;
     const question=reviewQuestion(primary,ref.slot_idx,index,lang,ref.difficulty);
     return {index,question,keep:false,revealed:state.question_revealed===true && question?.source_quote===current.source_quote};
@@ -177,7 +217,7 @@ const ClinicalQuiz = (() => {
       question_kind:kind,difficulty,subskill_idx:kind==='guideline'?0:1,
       required_subskills:[...new Set(items.map(([,item])=>sourceIdentity(item)===guideline?0:1))].sort(),
       option_kinds:Object.fromEntries(keys.map(k=>[k,kind])),
-      distractor_types:Object.fromEntries(keys.filter(k=>k!==correct).map(k=>[k,'numeric']))
+      distractor_types:Object.fromEntries(keys.filter(k=>k!==correct).map(k=>[k,item.kind === 'wording' ? 'wording' : 'numeric']))
     };
   }
   function build(primary,slotIdx,variantIdx,lang,difficulty='normal',sourceId=null) {
@@ -354,7 +394,8 @@ const ClinicalQuiz = (() => {
     Object.assign(state,{current_question:question,correct_key:question.correct_key,explanation:question.explanation,current_options:question.options,last_question:question.question,required_subskills:question.required_subskills,options_lang:lang,question_revealed:false,last_eval:action==='answer'?evaluation:''});
     return {reply:feedback+question.question,state,eval:action==='answer'?evaluation:'start'};
   }
-  return {build,turn,translate,normalized,reviewQuestion,migrateSourceReview,sourceCourse,sourceQuestionCount:primary=>sourceReviewIds(primary).length,
+  return {build,turn,translate,normalized,reviewQuestion,migrateSourceReview,sourceCourse,clinicalCount,validatePlayableCaseSet,
+    sourceQuestionCount:primary=>sourceReviewIds(primary).length,
     hasSourceItems:primary=>sourceItems(primary).length>0||aiItems(primary).length>0,
     grounding:cases.grounding,validateSet:cases.validateSet};
 })();

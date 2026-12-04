@@ -1,4 +1,4 @@
-"""Verbatim PubMed abstract passages with selected numeric blanks."""
+"""Verbatim PubMed abstract passages with numeric or wording blanks."""
 
 import re
 
@@ -48,7 +48,89 @@ EXCERPTS = {
 }
 
 
-def build_source_quiz(pmid, marked_passages=None, *, source_url=None):
+WORDING_GROUPS = {
+    "role": ("surgeon", "anesthesiologist", "perfusionist", "intensivist", "cardiologist", "radiologist", "neurologist"),
+    "respiratory_support": ("single-lung ventilation", "two-lung ventilation", "continuous positive airway pressure",
+                            "high-flow nasal oxygen"),
+    "procedure": ("aortic surgery", "mitral valve repair", "coronary artery bypass grafting",
+                  "pulmonary endarterectomy", "catheter ablation"),
+    "population": ("adults with hypertension", "adults with diabetes", "adults with atrial fibrillation",
+                   "adults with chronic kidney disease", "adults with heart failure"),
+    "recommendation": ("is recommended", "should be considered", "may be considered", "is not recommended"),
+}
+WORDING_SENTENCE = re.compile(r"[^;!?]+?(?:\.(?!\d)|[;!?]|$)")
+VIEWPOINT_COUNT = re.compile(r"^\s+(?:different\s+)?(?:viewpoints|perspectives|roles)\b", re.I)
+EXCERPT_NUMBER = re.compile(r"(?:\d{1,3}(?:[, \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?")
+
+
+def excerpt_numbers(text):
+    return {float(re.sub(r"[, \u00a0\u202f](?=\d{3}(?!\d))", "", value).replace(",", "."))
+            for value in EXCERPT_NUMBER.findall(text)}
+
+
+def independent_numeric_rows(items):
+    independent = []
+    for item in items:
+        values = excerpt_numbers(item["quote"])
+        answer = next(iter(excerpt_numbers(item["answer"])))
+        if not any(answer in other_values or other_answer in values for other_values, other_answer in independent):
+            independent.append((values, answer))
+    return independent
+
+
+def theory_count(items):
+    wording = {(item["quote"], item["start"]) for item in items if item.get("kind") == "wording"}
+    return len(wording) + len(independent_numeric_rows(item for item in items if item.get("kind") != "wording"))
+
+
+def wording_occurrences(text, phrase):
+    return list(re.finditer(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.I))
+
+
+def valid_wording_choices(quote, answer, choices):
+    if not isinstance(choices, list) or len(choices) != 3 or not all(isinstance(choice, str) for choice in choices):
+        return False
+    values = [answer.lower(), *(choice.lower() for choice in choices)]
+    return (len(set(values)) == 4 and any(set(values).issubset(group) for group in WORDING_GROUPS.values())
+            and len(wording_occurrences(quote, answer)) == 1
+            and not any(wording_occurrences(quote, choice) for choice in choices))
+
+
+def wording_rows(passages, identity, numeric_rows, limit):
+    used_quotes = {item["quote"] for item in numeric_rows}
+    counted_roles = {item["quote"] for item in numeric_rows
+                     if VIEWPOINT_COUNT.match(item["quote"][item["start"] + len(item["answer"]):])}
+    candidates = []
+    for quote in dict.fromkeys(passages):
+        for sentence in WORDING_SENTENCE.finditer(quote):
+            for category, group in WORDING_GROUPS.items():
+                if category == "role" and quote in counted_roles:
+                    continue
+                present = [(phrase, wording_occurrences(sentence[0], phrase)) for phrase in group]
+                present = [(phrase, matches[0]) for phrase, matches in present if len(matches) == 1]
+                choices = [phrase for phrase in group if not wording_occurrences(quote, phrase)][:3]
+                for phrase, match in present:
+                    concept = (category, tuple(term for term, _ in present) if category == "role" else phrase)
+                    if not valid_wording_choices(quote, match[0], choices):
+                        continue
+                    candidates.append((concept, {**identity, "kind": "wording", "quote": quote,
+                                       "answer": match[0], "start": sentence.start() + match.start(),
+                                       "distractors": [c.capitalize() if match[0][0].isupper() else c for c in choices]}))
+                    break
+    rows, used_concepts = [], set()
+    for require_new_quote in (True, False):
+        for concept, item in candidates:
+            if concept in used_concepts or (require_new_quote and item["quote"] in used_quotes):
+                continue
+            rows.append(item)
+            used_quotes.add(item["quote"])
+            used_concepts.add(concept)
+            if len(rows) == limit:
+                return rows
+    return rows
+
+
+def build_source_quiz(pmid, marked_passages=None, *, source_url=None, wording_fallback=False):
     identity = {"source_url": source_url} if source_url is not None else {"pmid": pmid}
     passages, items = [], []
     for marked in EXCERPTS.get(pmid, ()) if marked_passages is None else marked_passages:
@@ -65,4 +147,6 @@ def build_source_quiz(pmid, marked_passages=None, *, source_url=None):
             distractors = [f"{float(number) + n * step:{grouping}.{decimals}f}{suffix}" for n in offsets]
             items.append({**identity, "quote": quote, "answer": answer,
                           "start": match.start() - 4 * index, "distractors": distractors})
+    if wording_fallback and (missing := 3 - theory_count(items)) > 0:
+        items.extend(wording_rows(passages, identity, items, missing))
     return {"quiz_source_texts": {source_url if source_url is not None else pmid: passages}, "quiz_items": items}

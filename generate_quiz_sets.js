@@ -5,6 +5,7 @@ const path = require('path');
 const vm = require('vm');
 const {createHash} = require('node:crypto');
 const CaseQuiz = require('./case_quiz.js');
+const ClinicalQuiz = require('./clinical_mcq.js');
 
 const ROOT = __dirname;
 const SETS_PER_LESSON = 3, MAX_ROUNDS = 6, KEEP_LESSONS = 30;
@@ -15,7 +16,7 @@ const PRIMARY_MODEL = 'openai/gpt-oss-120b', FALLBACK_MODEL = 'openai/gpt-oss-20
 const THIRD_MODEL = 'qwen/qwen3.8-27b';
 const DAILY_LIMIT = Symbol('daily token limit');
 const RUN_TOKEN_BUDGET = Symbol('quiz run token budget');
-const {CASE_SET_VERSION, CASES_PER_SET} = CaseQuiz;
+const {CASE_SET_VERSION} = CaseQuiz;
 
 const vnDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(d);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -67,7 +68,8 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '', sourceU
     'Use huyết khối trong stent chắc chắn/có thể for definite/probable stent thrombosis; keep DOAC or use thuốc chống đông đường uống trực tiếp. Claim statistical significance only when the excerpt explicitly states it, not from a CI. ' +
     'For PCI, target lesion failure (thất bại tổn thương đích), target lesion revascularization (tái thông tổn thương đích), and target vessel revascularization (tái thông mạch đích) are distinct. Translate angiography guidance as hướng dẫn bằng chụp mạch and intracoronary imaging guidance as hướng dẫn bằng hình ảnh nội mạch. Never invent a dose. ' +
     'Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. Preserve the exact named effect measure; if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR, in both languages. ' +
-    'Do not repeat stems, endpoint definitions or estimates across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
+    'Do not repeat the concept being tested across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
+    'For sources without outcome figures, distinguish the stated scope, participants or perspectives, and what a proposed application assumes beyond the excerpt. Ground each correct claim in one cited sentence; do not turn stated scope into a recommendation or add role duties. ' +
     'Provide exactly 4 options. Do not prefix or mention option letters in option text or explanations (never say "Answer A"); only the answer field has the letter. Require one defensible answer. ' +
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
     'Lab concentrations such as mmol/L, mg/dL, and mEq/L are not doses. Fictional patient lab values in a stem do not need a regimen citation, but study thresholds must be supported by a cited excerpt. ' +
@@ -468,8 +470,8 @@ function logReplyShape(log, reply, finishReason, questions) {
   log(`Groq case response shape: ${JSON.stringify(summary)}`);
 }
 
-async function buildCaseSet(ground, excerpts, header, seen, options) {
-  const items = Array(CASES_PER_SET).fill(null);
+async function buildCaseSet(ground, excerpts, header, seen, options, clinicalCount) {
+  const items = Array(clinicalCount).fill(null);
   let pending = items.map((_, slot) => ({slot}));
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt === 2 && !items.some(Boolean)) break;
@@ -516,13 +518,13 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
           candidate = orderedCitations(candidate);
           reason = CaseQuiz.rejectReason(candidate, groundFor(candidate, ground));
         }
-        if (!filled && ['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative'].includes(reason)) {
+        if (!filled && ['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative', 'attribution'].includes(reason)) {
           const completed = completeCitation(item, ground, candidate);
           if (completed) { candidate = completed; reason = ''; }
         }
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
             items.some(q => q && stemKey(q['stem_' + l]) === stemKey(candidate['stem_' + l])))) reason = 'duplicate';
-        if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate))) reason = 'duplicate';
+        if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate, ground))) reason = 'duplicate';
         if (reason) {
           if (malformed) options.log(`Rejected case item ${slot + 1}: ${reason}; malformed reply shape`);
           else logRejected(options, 'case', slot, reason, candidate || item, ground);
@@ -561,6 +563,7 @@ async function buildCaseSet(ground, excerpts, header, seen, options) {
 async function buildSets(lesson, existing, options) {
   const {log, gate, models} = options;
   const ground = CaseQuiz.grounding(lesson);
+  const clinicalCount = ClinicalQuiz.clinicalCount(lesson);
   const excerpts = ground.excerpts.slice(0, 8);
   const examples = sourceExamples(excerpts);
   const citation = ground.source_url ? ground.citation : `PMID ${ground.pmid}`;
@@ -573,7 +576,7 @@ async function buildSets(lesson, existing, options) {
   let modelIndex = 0;
   for (let round = 0; round < MAX_ROUNDS && sets.length < SETS_PER_LESSON && gate.timeLeft() > 0; round++) {
     const model = models[modelIndex];
-    const {items, problem} = await buildCaseSet(ground, excerpts, header, seen, {...options, model, examples});
+    const {items, problem} = await buildCaseSet(ground, excerpts, header, seen, {...options, model, examples}, clinicalCount);
     if (problem) {
       reasons[problem] = (reasons[problem] || 0) + 1;
       if (problem === 'token-budget') break;
@@ -590,7 +593,7 @@ async function buildSets(lesson, existing, options) {
       continue;
     }
     const signature = createHash('sha256').update(JSON.stringify(items)).digest('hex').slice(0, 12);
-    const set = CaseQuiz.validateCaseSet(lesson, {version: CASE_SET_VERSION, set_id: `${lesson.date}-cases-${signature}`, model, items});
+    const set = CaseQuiz.validateCaseSet(lesson, {version: CASE_SET_VERSION, set_id: `${lesson.date}-cases-${signature}`, model, items}, clinicalCount);
     if (!set) { reasons.set = (reasons.set || 0) + 1; continue; }
     for (const item of set.items) for (const l of ['en', 'vi']) seen[l].add(stemKey(item['stem_' + l]));
     sets.push(set);
@@ -622,7 +625,7 @@ async function main({root = ROOT, env = process.env, fetchImpl = globalThis.fetc
   const store = loadScript(out, 'EBM_QUIZ_SETS') || {sets: {}};
   store.sets = store.sets && typeof store.sets === 'object' ? store.sets : {};
   const previous = Array.isArray(store.sets[lesson.id]) ? store.sets[lesson.id] : [];
-  const valid = previous.map(s => CaseQuiz.validateCaseSet(lesson, s)).filter(Boolean);
+  const valid = previous.map(s => ClinicalQuiz.validatePlayableCaseSet(lesson, s)).filter(Boolean);
   const regenerate = env.REGENERATE_QUIZ_SETS === 'true';
   const existing = regenerate ? [] : valid;
   if (regenerate) log(`Regenerating case sets for ${lesson.id}.`);

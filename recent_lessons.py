@@ -4,7 +4,7 @@ import datetime
 import re
 from pathlib import Path
 
-from focused_quiz import build_source_quiz
+from focused_quiz import build_source_quiz, theory_count
 
 RECENT_EDITION_DATE = "2026-11-25"
 RECENT_START_DATE = "2026-11-25"
@@ -191,6 +191,7 @@ SOURCES = {s["pillar_id"]: s for s in (
             ("Phối hợp đa chuyên khoa trong phẫu thuật động mạch chủ: tuyên bố khoa học AHA", "Multidisciplinary collaboration in aortic surgery: AHA scientific statement"),
             quiz=(
                 "This scientific statement is intended to approach the patient undergoing aortic surgery from [[3]] different viewpoints: that of the surgeon, the anesthesiologist, and the perfusionist.",
+                "Aortic surgery adds a level of complexity, with the need for interventions such as single-lung ventilation, systemic cooling (and subsequent rewarming), and myocardial, cerebral, and visceral protection.",
             ), label="AHA"),
     _source(10, "bproad-intensive-bp-cognition", "landmark_rct", "43020520", "10.1136/bmj-2026-101209",
             "Effect of intensive blood pressure control on cognitive outcomes and brain structures in adults with type 2 diabetes: prespecified analysis of secondary outcomes of BPROAD randomised controlled trial",
@@ -329,10 +330,46 @@ def recent_markdown(lesson, lang):
     return f"{body}\n\n*{lesson[f'disclaimer_{lang}']}*"
 
 
-def build_recent_lesson(pillar, date_str):
+ABSTRACT_BOUNDARY = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+
+
+def quiz_abstract_sentences(abstract):
+    for block in re.split(r"\n[ \t]*\n", abstract):
+        start = 0
+        for boundary in ABSTRACT_BOUNDARY.finditer(block):
+            sentence = block[start:boundary.start()].strip()
+            if re.search(r"\b(?:(?i:e\.g|i\.e|vs|et al|fig|dr)|[A-Z])\.$", sentence):
+                continue
+            start = boundary.end()
+            if sentence:
+                yield sentence
+        if sentence := block[start:].strip():
+            yield sentence
+
+
+def enrich_quiz_passages(pmid, passages, abstract):
+    passages = tuple(passages)
+    count = theory_count(build_source_quiz(pmid, passages, wording_fallback=True)["quiz_items"])
+    for sentence in quiz_abstract_sentences(abstract):
+        if count >= 3 or len(passages) >= 8:
+            break
+        if not 20 <= len(sentence) <= 700 or "[[" in sentence or "]]" in sentence or any(
+            sentence == passage.replace("[[", "").replace("]]", "") for passage in passages
+        ):
+            continue
+        trial = (*passages, sentence)
+        eligible = theory_count(build_source_quiz(pmid, trial, wording_fallback=True)["quiz_items"])
+        if eligible > count:
+            passages, count = trial, eligible
+    return passages
+
+
+def build_recent_lesson(pillar, date_str, *, quiz_abstract=""):
     datetime.date.fromisoformat(date_str)
     pid = pillar["id"]
     source = SOURCES[pid]
+    if quiz_abstract and source["kind"] != "guideline":
+        source = {**source, "quiz": enrich_quiz_passages(source["pmid"], source["quiz"], quiz_abstract)}
     url_only = "source_url" in source
     keys = ("online_date", "source_url", "issuer", "version") if url_only else ("journal", "online_date", "pmid", "doi")
     public = {key: source[key] for key in ("id", "kind", "label", "name", *keys)}
@@ -370,7 +407,8 @@ def build_recent_lesson(pillar, date_str):
     passages = quiz_passages(source)
     if passages:
         lesson["quiz_mode"] = "source_excerpt"
-        lesson.update(build_source_quiz(source.get("pmid"), passages, source_url=source.get("source_url")))
+        lesson.update(build_source_quiz(source.get("pmid"), passages, source_url=source.get("source_url"),
+                                        wording_fallback=source["kind"] != "guideline"))
     else:
         lesson["quiz_status"] = "awaiting_guideline_excerpts" if url_only else "awaiting_physician_excerpts"
         lesson["quiz_items"] = []

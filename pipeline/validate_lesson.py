@@ -252,6 +252,9 @@ def _validate_recent_lesson(lesson, pillar, lesson_date, *, recorded, fallback):
         canonical = build_recent_lesson(pillar, lesson_date)
         if fallback:
             canonical = {**canonical, "id": lesson["id"], "date": lesson["date"]}
+        elif source["kind"] != "guideline" and len(excerpts) > len(canonical["source_excerpts"]):
+            added = excerpts[len(canonical["source_excerpts"]):]
+            canonical = build_recent_lesson(pillar, lesson_date, quiz_abstract="\n\n".join(item["text"] for item in added))
         _require(lesson == canonical, "Lesson does not match the approved recent-source catalog")
 
 

@@ -295,15 +295,24 @@ const CaseQuiz = (() => {
     ['all cause (?:deaths?|mortality)|deaths? from any cause', ['tử vong mọi nguyên nhân', 'tử vong do mọi nguyên nhân', 'tử vong do bất kỳ nguyên nhân nào']],
     ['unplanned cardiac surgery', ['phẫu thuật tim ngoài kế hoạch', 'phẫu thuật tim không dự kiến']],
     ['left atrial appendage', ['tiểu nhĩ trái']],
+    ['aortic dissection', ['bóc tách động mạch chủ']],
+    ['aortic surgery', ['phẫu thuật động mạch chủ', 'mổ động mạch chủ']],
+    ['aortic valve replacements?', ['thay van động mạch chủ']],
+    ['(?:cardiac )?surgeons?', ['phẫu thuật viên', 'bác sĩ phẫu thuật']],
+    ['an(?:a)?esthesiologists?', ['bác sĩ gây mê']],
+    ['perfusionists?', ['kỹ thuật viên tuần hoàn ngoài cơ thể']],
+    ['cardiopulmonary bypass', ['tuần hoàn ngoài cơ thể']],
+    ['single lung ventilation', ['thông khí một phổi']],
   ].map(([en, renderings]) => ({en: wholeWords(en), renderings: renderings.map(vi => ({vi, pattern: wholeWords(claimText(vi).en)}))}));
 
   function lessonTerms(lesson) {
     const teaching = lesson?.teaching;
+    const section = value => Array.isArray(value) && value.every(text => typeof text === 'string') ? value.join(' ') : value;
     const pairs = [
       [lesson?.title_en, lesson?.title_vi],
       [lesson?.topic_focus_en, lesson?.topic_focus_vi],
       [lesson?.part2_en_markdown, lesson?.part1_vi_markdown],
-      ...Object.entries(teaching?.en || {}).map(([key, en]) => [en, teaching?.vi?.[key]]),
+      ...Object.entries(teaching?.en || {}).map(([key, en]) => [section(en), section(teaching?.vi?.[key])]),
     ].filter(pair => pair.every(value => typeof value === 'string'))
       .map(pair => pair.map(value => claimText(value).en));
     return CLINICAL_TERMS.flatMap(({en, renderings}) => {
@@ -323,8 +332,9 @@ const CaseQuiz = (() => {
           (LAAC.en.test(en) && (LAAC_BAD_VI.test(vi) || LAAC_ANATOMY_EN.test(claimText(field.vi).en) ||
             (LAAC_ANATOMY_EN.test(en) && !LAAC_ANATOMY_VI.test(vi)) ||
             (LAAC_VI_EXPANSION.test(field.vi) && !LAAC_ANATOMY_VI.test(claimText(field.vi.match(LAAC_VI_EXPANSION)[1]).vi))))) return 'endpoint';
-      if (ground.terms?.some(term => term.en.test(en) &&
-        !term.renderings.some(({pattern}) => pattern.test(translated.en)))) return 'lesson-terms';
+      if (ground.terms?.some(term => term.en.test(translated.en) || (term.en.test(en) &&
+        !term.renderings.some(({pattern}) => pattern.test(translated.en)))) ||
+        (wholeWords('aortic dissection').test(en) && wholeWords('loan duong dong mach chu').test(vi))) return 'lesson-terms';
       if (DOAC.en.test(en) !== DOAC.vi.test(vi)) return 'claims';
       if (STENT_THROMBOSIS.en.test(vi) || STENT_THROMBOSIS.en.test(en) !== STENT_THROMBOSIS.vi.test(vi)) return 'endpoint';
       if (!STENT_THROMBOSIS.en.test(en)) continue;
@@ -983,6 +993,70 @@ const CaseQuiz = (() => {
     return [...found];
   }
 
+  const ATTRIBUTION = [
+    ['recommend\\w*|advises?|suggests?|should', 'khuyen (?:nghi|cao)|goi y|nen'],
+    ['requir\\w*|must|mandatory', 'bat buoc|doi hoi|phai(?! (?:la|do)(?: |$))'],
+    ['responsib\\w*|duties|duty', 'chiu trach nhiem|nhiem vu|dam nhiem'],
+    ['simultaneous\\w*|at the same time', 'dong thoi|cung luc'],
+    ['continuous\\w*|ongoing', 'lien tuc'],
+  ].map(([en, vi]) => ({en: wholeWords(en), vi: wholeWords(vi)}));
+  const QUALITATIVE_CLAIMS = [
+    ['control\\w*|manag\\w*|maintain\\w*', 'kiem soat|quan ly|duy tri'],
+    ['improv\\w*|optimi[sz]\\w*|benefits?', 'cai thien|toi uu\\w*|loi ich'],
+    ['causes?|caused|causing|leads? to|enables?', 'gay ra|dan den|cho phep'],
+    ['blood pressure', 'huyet ap'],
+    ['ventilat\\w*', 'thong khi'],
+    ['circulatory support', 'ho tro tuan hoan'],
+    ['blood flow', 'luu luong mau'],
+  ].map(([en, vi]) => ({en: wholeWords(en), vi: wholeWords(vi)}));
+  const CLAIM_NEGATION = wholeWords('not|no|never|without|cannot');
+  const CLAIM_FRAME = new Set('a an and are as at based be because been being by excerpt for from has have in is it mentions of on or our outlines says see source states describes statement such that the their them these they this those to was were which who will with'.split(' '));
+  const claimContent = value => claimText(value).en.split(' ').filter(word => word && !CLAIM_FRAME.has(word))
+    .map(word => word.replace(/^(perspectives?|viewpoints?)$/, 'viewpoint')
+      .replace(/^approach(?:es|ing|ed)?$/, 'approach')
+      .replace(/^patients?$/, 'patient')
+      .replace(/^recommend(?:s|ed|ing|ation|ations)?$/, 'recommend')
+      .replace(/^requires?$/, 'require'));
+  const splitClaims = value => value.split(STUDY_CLAUSE).filter(clause => clause.trim());
+  const qualitativeExcerpts = (excerpts, ground) => ground?.kind === 'expert_consensus' ||
+    excerpts.every(quote => !numbers(quote).length);
+
+  function unsupportedAttribution(item, ground) {
+    const key = item.options[KEYS.indexOf(item.answer)];
+    const quotes = citedExcerpts(item).filter(Boolean);
+    if (!quotes.length) return false;
+    const qualitative = qualitativeExcerpts(quotes, ground);
+    const sentences = quotes.flatMap(splitClaims).map(value => ({words: claimContent(value), en: claimText(value).en}));
+    const fields = [key, {en: item.explanation_en, vi: item.explanation_vi}];
+    const question = {en: questionText(item, 'en'), vi: questionText(item, 'vi')};
+    for (const field of [...fields, ...(qualitative ? [question] : [])]) {
+      const englishText = claimText(field.en).en, vietnameseText = claimText(field.vi).vi;
+      const markers = qualitative && field !== question ? [...ATTRIBUTION, ...QUALITATIVE_CLAIMS] : ATTRIBUTION;
+      for (const marker of markers) {
+        const english = marker.en.test(englishText), vietnamese = marker.vi.test(vietnameseText);
+        if (!english && !vietnamese) continue;
+        if (!sentences.some(sentence => marker.en.test(sentence.en)) || (qualitative && english !== vietnamese)) return true;
+      }
+    }
+    const supported = value => {
+      const words = claimContent(value);
+      if (!words.length) return true;
+      return sentences.some(sentence => {
+        if (CLAIM_NEGATION.test(claimText(value).en) !== CLAIM_NEGATION.test(sentence.en)) return false;
+        let position = -1;
+        return words.every(word => {
+          position = sentence.words.indexOf(word, position + 1);
+          return position >= 0;
+        });
+      });
+    };
+    if (!qualitative) {
+      return ground.kind !== 'guideline' && fields.some(field => splitClaims(field.en).some(clause =>
+        ATTRIBUTION.some(marker => marker.en.test(claimText(clause).en)) && !supported(clause)));
+    }
+    return !claimContent(key.en).length || fields.some(field => splitClaims(field.en).some(clause => !supported(clause)));
+  }
+
   function rejectReason(item, ground) {
     if (!item || typeof item !== 'object' || !['theory', 'case'].includes(item.type)) return 'shape';
     if (ground.source_url) {
@@ -1012,6 +1086,7 @@ const CaseQuiz = (() => {
       .some(clause => ENROLLMENT_RECALL[lang].test(clause)))) return 'application';
     const languageReason = caseLanguageReason(item, ground);
     if (languageReason) return languageReason;
+    if (unsupportedAttribution(item, ground)) return 'attribution';
     if (unsupportedComparative(item)) return 'comparative';
     if (!reportedDistractors(item).next().done) return 'ambiguous';
     if (unsupportedStemNumbers(item).length) return 'stem-numbers';
@@ -1064,8 +1139,22 @@ const CaseQuiz = (() => {
   }
   const substantialOverlap = (a, b, min = 1) =>
     [...a].filter(word => b.has(word)).length >= Math.max(min, Math.max(a.size, b.size) * 0.65);
+  const FOCUSES = [
+    ['how many|how much', 'bao nhieu'],
+    ['why|purpose|aim|goal', 'vi sao|tai sao|muc dich|muc tieu'],
+    ['scope|population|(?:what|which) patients?', 'pham vi|doi tuong|benh nhan nao'],
+    ['whose|who|roles?|duties|responsib\\w*', 'ai|vai tro|nhiem vu|trach nhiem'],
+    ['recommend\\w*|what should', 'khuyen (?:nghi|cao)|nen lam gi'],
+  ].map(([en, vi]) => ({en: wholeWords(en), vi: wholeWords(vi)}));
+  function sameConcept(questionA, questionB, keyA, keyB, lang) {
+    const tokens = value => lang === 'en' ? new Set(claimContent(value)) : distinctiveWords(value);
+    if (FOCUSES.some(focus => focus[lang].test(questionA) !== focus[lang].test(questionB))) return false;
+    const first = tokens(keyA), second = tokens(keyB);
+    if (first.size && first.size === second.size && [...first].every(word => second.has(word))) return true;
+    return substantialOverlap(first, second, 2) && substantialOverlap(tokens(questionA), tokens(questionB), 2);
+  }
 
-  function nearDuplicateCase(a, b) {
+  function nearDuplicateCase(a, b, ground) {
     if (citedExcerpts(a)[0] !== citedExcerpts(b)[0]) return false;
     return CLAIM_LANGUAGES.some(lang => {
       const key = item => item.options[KEYS.indexOf(item.answer)][lang];
@@ -1073,14 +1162,17 @@ const CaseQuiz = (() => {
       const first = effectFigures(key(a)), second = effectFigures(key(b));
       if (first.length && first.join(' ') === second.join(' ') &&
         substantialOverlap(distinctiveWords(aq), distinctiveWords(bq))) return true;
-      if (![aq, bq].every(q => DEFINITION_QUESTION.test(q) && !DEFINITION_OTHER_TASK.test(q))) return false;
-      return substantialOverlap(endpointAnswerWords(key(a), lang), endpointAnswerWords(key(b), lang), 4);
+      if ([aq, bq].every(q => DEFINITION_QUESTION.test(q) && !DEFINITION_OTHER_TASK.test(q)) &&
+          substantialOverlap(endpointAnswerWords(key(a), lang), endpointAnswerWords(key(b), lang), 4)) return true;
+      return qualitativeExcerpts(citedExcerpts(a), ground) && qualitativeExcerpts(citedExcerpts(b), ground) &&
+        sameConcept(aq, bq, key(a), key(b), lang);
     });
   }
 
-  function validateCaseSet(lesson, set) {
+  function validateCaseSet(lesson, set, expectedCount = CASES_PER_SET) {
     if (lesson?.quiz_mode !== 'source_excerpt' || set?.version !== CASE_SET_VERSION ||
-        typeof set.set_id !== 'string' || !set.set_id.trim() || !Array.isArray(set.items) || set.items.length !== CASES_PER_SET) return null;
+        !Number.isInteger(expectedCount) || expectedCount < CASES_PER_SET || expectedCount > 6 ||
+        typeof set.set_id !== 'string' || !set.set_id.trim() || !Array.isArray(set.items) || set.items.length !== expectedCount) return null;
     const ground = grounding(lesson);
     const seen = {vi: new Set(), en: new Set()};
     const items = [];
@@ -1091,7 +1183,7 @@ const CaseQuiz = (() => {
       const cited = {...ground, title: '', excerpts};
       if (rejectReason(item, cited)) return null;
       const parsed = {...clean(item), ...(item.quotes ? {} : {quote: item.quote}), ai_generated: true};
-      if (items.some(previous => nearDuplicateCase(previous, parsed))) return null;
+      if (items.some(previous => nearDuplicateCase(previous, parsed, ground))) return null;
       for (const lang of ['vi', 'en']) {
         const key = parsed['stem_' + lang].toLowerCase();
         if (seen[lang].has(key)) return null;

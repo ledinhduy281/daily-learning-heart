@@ -35,6 +35,7 @@ from pathlib import Path
 
 from clinical_mcq import build_mcq, validated_source_items
 from focused_lessons import FOCUSED_EDITION_VERSION, GATE_START_DATE, build_focused_lesson
+from focused_quiz import theory_count
 from recent_lessons import BLOCK_B_SECTIONS, RECENT_LESSON_VERSION, RECENT_START_DATE, build_recent_lesson, build_recent_templates
 from focused_teaching import EVIDENCE_SECTIONS, GUIDELINE_SECTIONS
 from socratic_quiz import turn as quiz_turn
@@ -711,7 +712,7 @@ def generate_briefing(
     }
 
 
-def fetch_pubmed_abstracts(pmids: list) -> dict:
+def fetch_pubmed_abstracts(pmids: list, *, include_labels=True) -> dict:
     """Fetches abstract text from NCBI PubMed efetch XML for a list of PMIDs."""
     abstracts = {}
     if not pmids:
@@ -735,7 +736,7 @@ def fetch_pubmed_abstracts(pmids: list) -> dict:
                 label = ab.attrib.get("Label", "")
                 text = "".join(ab.itertext()).strip()
                 if text:
-                    parts.append(f"**{label}**: {text}" if label else text)
+                    parts.append(f"**{label}**: {text}" if label and include_labels else text)
             if parts:
                 abstracts[pmid] = "\n\n".join(parts)
     except Exception as exc:
@@ -1473,9 +1474,16 @@ def refresh_today_briefing(
 
         from crawl_cardiology_news import refresh_guideline_briefing
 
-        new_briefing = with_truthful_provenance(
-            refresh_guideline_briefing(pillar_id=pid, date_str=today_str, progress_cb=progress_cb)
-        )
+        new_briefing = refresh_guideline_briefing(pillar_id=pid, date_str=today_str, progress_cb=progress_cb)
+        source = new_briefing.get("primary_source", {})
+        if (new_briefing.get("lesson_format") == "single_source" and source.get("kind") != "guideline"
+                and (pmid := source.get("pmid")) and theory_count([
+                    item for _, item in validated_source_items(new_briefing)
+                ]) < 3):
+            abstract = fetch_pubmed_abstracts([pmid], include_labels=False).get(pmid)
+            if abstract:
+                new_briefing = build_recent_lesson(target_pillar, today_str, quiz_abstract=abstract)
+        new_briefing = with_truthful_provenance(new_briefing)
 
         briefings = [b for b in briefings if not is_daily_record(b)]
         briefings.insert(0, new_briefing)

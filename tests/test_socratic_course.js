@@ -252,15 +252,32 @@ for (const source of [...bundle.briefings, ...Object.values(bundle.focused_lesso
   const questions = ClinicalQuiz.sourceCourse(source)?.items || [];
   for (const item of questions) {
     const key = item.options["ABCD".indexOf(item.answer)].en;
+    if (!/^\d/.test(key)) continue;
     const number = key.replace(/%$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const exposed = new RegExp(`(?<![\\d.,])${number}(?!\\d|[.,]\\d)`);
     for (const other of questions.filter(q => q !== item)) {
+      if (other.type === "theory" && other.quote === item.quote &&
+          source.quiz_items.some(row => row.kind === "wording" && row.answer === other.options[0].en)) continue;
       for (const text of [other.stem_en, other.stem_vi, other.quote]) {
         assert.doesNotMatch(text, exposed, `${source.id}: a different question exposes ${key}`);
       }
     }
   }
 }
+const consensus = bundle.briefings.find(b => b.id === "ebm-2026-12-04-p9-focused");
+const wording = ClinicalQuiz.sourceCourse(consensus).items;
+assert.deepEqual(wording.map(q => q.options[0].en).sort(), ["3", "aortic surgery", "single-lung ventilation"]);
+for (const [index, item] of wording.entries()) {
+  assert.ok(item.type === "theory" && !item.ai_generated);
+  assert.ok(consensus.quiz_source_texts[item.pmid].includes(item.quote));
+  for (const lang of ["vi", "en"]) {
+    const review = ClinicalQuiz.reviewQuestion(consensus, 0, index, lang, "normal");
+    assert.equal(review.options.find(option => option.key === review.correct_key).text, item.options[0][lang]);
+    assert.match(item["stem_" + lang], /____/);
+  }
+}
+const forgedWording = {...consensus, quiz_items: [{...consensus.quiz_items[1], distractors: ["scientific", "undergoing", "perfusionist"]}]};
+assert.equal(ClinicalQuiz.sourceCourse(forgedWording), null, "reject terms that do not match the category of the key");
 const local = ClinicalQuiz.sourceCourse(today);
 assert.equal(local.items.length, 3);
 assert.ok(local.items.every(q => !q.ai_generated && today.quiz_source_texts[q.source_url].includes(q.quote)));
