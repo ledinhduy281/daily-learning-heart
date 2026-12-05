@@ -940,6 +940,102 @@ window.EBM_QUIZ_SETS = {
      }
     ]
    }
+  ],
+  "ebm-2026-12-06-p1-focused": [
+   {
+    "version": 3,
+    "set_id": "2026-12-06-cases-f937fa5326ee",
+    "model": "openai/gpt-oss-120b",
+    "items": [
+     {
+      "type": "case",
+      "source_url": "https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf",
+      "quote": "For individuals with hypertension, we recommend treating to a target systolic blood pressure goal of <130 mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences.",
+      "answer": "A",
+      "stem_vi": "Một bệnh nhân nam 55 tuổi có bệnh tăng huyết áp đến khám tái khám. Theo hướng dẫn VA/DoD, mục tiêu huyết áp tâm thu mà bác sĩ nên hướng tới là bao nhiêu?",
+      "stem_en": "A 55‑year‑old man with hypertension presents for follow‑up. According to the VA/DoD guideline, what systolic blood‑pressure target should his clinician aim for?",
+      "explanation_vi": "Hướng dẫn khuyến nghị điều trị tới mục tiêu huyết áp tâm thu <130 mmHg cho người có tăng huyết áp (trích đoạn [1]).",
+      "explanation_en": "The guideline recommends treating to a target systolic blood pressure of <130 mmHg for individuals with hypertension (Excerpt [1]).",
+      "options": [
+       {
+        "vi": "<130 mmHg",
+        "en": "<130 mmHg"
+       },
+       {
+        "vi": "<140 mmHg",
+        "en": "<140 mmHg"
+       },
+       {
+        "vi": "<150 mmHg",
+        "en": "<150 mmHg"
+       },
+       {
+        "vi": "<120 mmHg",
+        "en": "<120 mmHg"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "source_url": "https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf",
+      "quote": "For individuals ≥30 years old with hypertension, we suggest treating to a target diastolic blood pressure goal of <90mmHg to reduce adverse cardiovascular outcomes, depending on patient characteristics and preferences. (See Recommendation 6)",
+      "answer": "C",
+      "stem_vi": "Một phụ nữ 45 tuổi có bệnh tăng huyết áp đang được quản lý tại cơ sở y tế. Hướng dẫn VA/DoD đề xuất mục tiêu huyết áp tâm trương cho nhóm tuổi của cô ấy là bao nhiêu?",
+      "stem_en": "A 45‑year‑old woman with hypertension is being managed in primary care. What diastolic blood‑pressure target does the VA/DoD guideline suggest for her age group?",
+      "explanation_vi": "Đối với người ≥30 tuổi có tăng huyết áp, hướng dẫn đề xuất mục tiêu huyết áp tâm trương <90 mmHg (trích đoạn [2]).",
+      "explanation_en": "For individuals ≥30 years old with hypertension, the guideline suggests a target diastolic blood pressure of <90 mmHg (Excerpt [2]).",
+      "options": [
+       {
+        "vi": "<80 mmHg",
+        "en": "<80 mmHg"
+       },
+       {
+        "vi": "<85 mmHg",
+        "en": "<85 mmHg"
+       },
+       {
+        "vi": "<90 mmHg",
+        "en": "<90 mmHg"
+       },
+       {
+        "vi": "<95 mmHg",
+        "en": "<95 mmHg"
+       }
+      ],
+      "ai_generated": true
+     },
+     {
+      "type": "case",
+      "source_url": "https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/htn/HTN-CPG_2026-Guideline_final_20261027.pdf",
+      "quote": "For individuals with hypertension, there is insufficient evidence to recommend for or against treating to a target diastolic blood pressure goal of <80 mmHg, versus a target of <90 mmHg.",
+      "answer": "C",
+      "stem_vi": "Một bác sĩ đang thắc mắc liệu có nên đặt mục tiêu huyết áp tâm trương <80 mmHg thay vì <90 mmHg cho bệnh nhân tăng huyết áp không. Theo hướng dẫn, trạng thái bằng chứng cho so sánh này là gì?",
+      "stem_en": "A clinician wonders whether to aim for a diastolic blood‑pressure target of <80 mmHg rather than <90 mmHg in hypertensive patients. According to the guideline, what is the evidence status for this comparison?",
+      "explanation_vi": "Hướng dẫn cho biết không có đủ bằng chứng để khuyến nghị có hoặc không có việc điều trị tới mục tiêu huyết áp tâm trương <80 mmHg so với <90 mmHg (trích đoạn [3]).",
+      "explanation_en": "The guideline states there is insufficient evidence to recommend for or against treating to a diastolic target of <80 mmHg versus <90 mmHg (Excerpt [3]).",
+      "options": [
+       {
+        "vi": "Hướng dẫn khuyến nghị mục tiêu <80 mmHg",
+        "en": "The guideline recommends a target of <80 mmHg"
+       },
+       {
+        "vi": "Hướng dẫn khuyến nghị mục tiêu <90 mmHg",
+        "en": "The guideline recommends a target of <90 mmHg"
+       },
+       {
+        "vi": "Bằng chứng không đủ để khuyến nghị có hoặc không có mục tiêu <80 mmHg so với <90 mmHg",
+        "en": "Evidence is insufficient to recommend for or against a target of <80 mmHg versus <90 mmHg"
+       },
+       {
+        "vi": "Hướng dẫn khuyên không nên đặt mục tiêu <80 mmHg",
+        "en": "The guideline advises against targeting <80 mmHg"
+       }
+      ],
+      "ai_generated": true
+     }
+    ]
+   }
   ]
  }
 };
