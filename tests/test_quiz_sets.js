@@ -1167,10 +1167,15 @@ const quiet = () => {};
     const [exam] = calls[1].split("QUESTIONS:\n")[1].split("\n\nQ2: ");
     assert.match(exam, /^Cited excerpt: \[2\], \[1\]$/m);
     assert.ok(!exam.includes("B. EN: " + reportedFigure));
-    assert.match(exam, /B\. EN: 116\.6 mm Hg \| VI: 116\.6 mm Hg|B\. EN: 116\.6 mm Hg \| VI: 116,6 mm Hg/);
+    assert.match(exam, /B\. EN: 116\.6 mm Hg \| VI: 116,6 mm Hg/);
   }
   await replayTwoCitations({...mean, excerpt: [2, 1],
     options: [mean.options[0], {en: "120.0 mm Hg", vi: "120,0 mm Hg"}, ...mean.options.slice(2)]}, "", "120.0 mm Hg");
+  const reversedMean = {...mean, excerpt: [1, 2]};
+  assert.equal(CaseQuiz.rejectReason({...reversedMean, quotes: dec05Ground.excerpts.slice(0, 2),
+    options: [mean.options[0], {en: "116.6 mm Hg", vi: "116,6 mm Hg"}, ...mean.options.slice(2)]}, dec05Ground),
+  "citation-order", "ambiguity masks the reversed citations until the options are repaired");
+  await replayTwoCitations(reversedMean, "ambiguous", "133.2 mm Hg");
   const unsafe = [
     {...mean, options: [mean.options[0], {en: "The standard arm's mean was 133.2 mm Hg", vi: "Trung bình của nhóm chuẩn là 133,2 mm Hg"}, ...mean.options.slice(2)]},
     {...target, options: [target.options[0], target.options[1], {...target.options[2], vi: "<145 mm Hg"}, target.options[3]]},

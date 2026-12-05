@@ -571,11 +571,18 @@ async function buildCaseSet(ground, excerpts, header, seen, options, clinicalCou
           if (completed) { candidate = completed; reason = ''; }
         }
         if (reason === 'ambiguous' || (!reason && candidate.quotes)) {
-          const revised = replaceReportedDistractors(candidate, ground);
-          if (revised && !CaseQuiz.rejectReason(revised, groundFor(revised, ground))) {
-            candidate = revised;
-            reason = '';
-            options.log('Replaced reported-number distractors before independent re-solve.');
+          let revised = replaceReportedDistractors(candidate, ground);
+          if (revised) {
+            let revisedReason = CaseQuiz.rejectReason(revised, groundFor(revised, ground));
+            if (revisedReason === 'citation-order') {
+              revised = orderedCitations(revised);
+              revisedReason = CaseQuiz.rejectReason(revised, groundFor(revised, ground));
+            }
+            if (!revisedReason) {
+              candidate = revised;
+              reason = '';
+              options.log('Replaced reported-number distractors before independent re-solve.');
+            }
           }
         }
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
