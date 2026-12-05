@@ -39,7 +39,7 @@ function sourceExamples(excerpts) {
     const [regimen] = CaseQuiz.doses(excerpts[doseIndex]);
     examples.push(`If any stem, option, or explanation includes "${regimen}", cite [${doseIndex + 1}] for it. If another excerpt contains the result, cite the result excerpt first and the regimen excerpt second.`);
   }
-  const ratio = /\b((?:hazard|risk|odds) ratio|relative risk|HR|RR|OR)(?:\s*\[(?:HR|RR|OR)\])?[,:=]?\s+(\d+(?:[.,]\d+)?)(?:[;,]\s*(?:\d+%\s+)?(?:confidence interval(?:\s*\[CI\])?|CI)[,\s:]+(\d+(?:[.,]\d+)?)\s*(?:to|[-–])\s*(\d+(?:[.,]\d+)?))?/i;
+  const ratio = /\b((?:hazard|risk|odds) ratio|relative risk|HR|RR|OR)(?:\s*\[(?:HR|RR|OR)\])?[,:=]?\s+(\d+(?:[.,]\d+)?)(?:[;,]\s*(?:\d+%\s+)?(?:confidence interval(?:\s*(?:\[CI\]|\(CI\)))?|CI)[,\s:]+(\d+(?:[.,]\d+)?)\s*(?:to|[-–‑])\s*(\d+(?:[.,]\d+)?))?/i;
   const ratios = excerpts.map((excerpt, i) => ({match: excerpt.match(ratio), i})).filter(entry => entry.match);
   const result = ratios.find(({match}) => match[3]) || ratios[0];
   if (result) {
@@ -65,10 +65,11 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '', sourceU
     'Match the vignette to the cited population. Never transfer subgroup estimates or turn relative change into absolute risk. Ask what the study reported for the group, not his/her risk or a projection for a hypothetical cohort. ' +
     'Keep the exact endpoint, population and qualifiers across the source, stem, key and explanation in both languages. Do not conflate events with mortality or infer unstated outcomes, effects or recommendations. ' +
     'Copy the excerpt’s endpoint label in English and translate it narrowly (worsening renal function = chức năng thận xấu đi, not eGFR decline or kidney failure). Keep effects tied to the exact named treatment, comparison and time frame. Prefer the reported direction over a claim of statistical significance. ' +
-    'Use huyết khối trong stent chắc chắn/có thể for definite/probable stent thrombosis; keep DOAC or use thuốc chống đông đường uống trực tiếp. Claim statistical significance only when the excerpt explicitly states it, not from a CI. ' +
+    'Use huyết khối trong stent chắc chắn/có thể for definite/probable stent thrombosis; keep DOAC or use thuốc chống đông đường uống trực tiếp. If the excerpt gives only an estimate, CI or P value, report it without calling the effect significant, non-significant, beneficial or equivalent. ' +
     'For PCI, target lesion failure (thất bại tổn thương đích), target lesion revascularization (tái thông tổn thương đích), and target vessel revascularization (tái thông mạch đích) are distinct. Translate angiography guidance as hướng dẫn bằng chụp mạch and intracoronary imaging guidance as hướng dẫn bằng hình ảnh nội mạch. Never invent a dose. ' +
-    'Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. Preserve the exact named effect measure; if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR, in both languages. ' +
-    'Do not repeat the concept being tested across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors. Prefer qualitative distractors. ' +
+    'Every number in a stem, keyed option or explanation must appear exactly as written in a cited excerpt, except fictional patient characteristics such as age or baseline measurements in the stem. Do not calculate differences, convert HR or RR to percentages (e.g. 30% from HR 0.70), or round. Preserve the exact named effect measure; if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR, in both languages. ' +
+    'Do not repeat the concept being tested across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. ' +
+    'Name the arm, comparator and time point if relevant, and distinguish assigned targets from achieved measurements. Before replying, check every wrong option against BOTH citations: never reuse a reported number, including a comparator arm’s target or achieved mean, another endpoint’s estimate, or either CI bound. Prefer plausible number-free options. For exact-value questions, wrong numbers must be off-source alternatives in the same measure and units, not claims about other reported results. No paraphrases or supersets of the key. ' +
     'For sources without outcome figures, distinguish the stated scope, participants or perspectives, and what a proposed application assumes beyond the excerpt. Ground each correct claim in one cited sentence; do not turn stated scope into a recommendation or add role duties. ' +
     'Provide exactly 4 options. Do not prefix or mention option letters in option text or explanations (never say "Answer A"); only the answer field has the letter. Require one defensible answer. ' +
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
@@ -340,6 +341,53 @@ function groundFor(candidate, ground) {
   return {...ground, title: '', excerpts: CaseQuiz.citedExcerpts(candidate)};
 }
 
+const SCALAR_OPTION = /^((?:HR\s+|hazard ratio\s+|(?:tỉ|tỷ) số nguy cơ\s+)?(?:<\s*)?)(\d{1,3}(?:[.,]\d{1,2})?)(\s*mm\s*Hg)?$/iu;
+const scalarValue = value => Number(value.replace(',', '.'));
+const optionShell = value => value.toLowerCase().replace(/\s/g, '');
+const scalarFigures = text => (text.match(/\d+(?:[.,]\d+)*/g) || []).map(scalarValue);
+
+function replaceReportedDistractors(item, ground) {
+  const key = 'ABCD'.indexOf(item.answer);
+  const options = item.options.map(option => ['en', 'vi'].map(lang => option[lang].trim().match(SCALAR_OPTION)));
+  if (options.some(pair => pair.some(match => !match))) return null;
+  const [en, vi] = options[key];
+  const pressure = Boolean(en[3]);
+  const keyValue = scalarValue(en[2]);
+  if (!/\b(?:what|which)\b[^?]*\?\s*$/i.test(item.stem_en) ||
+      (pressure && (en[1].replace(/[<\s]/g, '') || vi[1].replace(/[<\s]/g, '')))) return null;
+  if (pressure ? !item.stem_en.match(/\b(?:SBP|systolic blood pressure)\b/i) :
+    !item.stem_en.match(/\b(?:HR|hazard ratio)\b/i) || !/[.,]/.test(en[2]) || en[1].includes('<')) return null;
+  if (options.some(pair => Boolean(pair[0][3]) !== pressure || Boolean(pair[1][3]) !== pressure ||
+    pair[0][1].includes('<') !== pair[1][1].includes('<') ||
+    scalarValue(pair[0][2]) !== scalarValue(pair[1][2]) ||
+    pair.some((match, lang) => optionShell(match[1]) !== optionShell(options[key][lang][1])))) return null;
+  const reported = [...CaseQuiz.reportedDistractors(item)];
+  const reportedOptions = new Set(reported.map(({option}) => option - 1));
+  if ([...reportedOptions].some(index => !['en', 'vi'].every(lang =>
+    reported.some(hit => hit.option === index + 1 && hit.lang === lang)))) return null;
+  const citedFigures = new Set(CaseQuiz.citedExcerpts(item).flatMap(scalarFigures));
+  const conflicting = options.flatMap(([match], index) =>
+    index !== key && (reportedOptions.has(index) || citedFigures.has(scalarValue(match[2]))) ? [index] : []);
+  if (!conflicting.length) return null;
+  const used = new Set([...ground.excerpts, item.stem_en, item.stem_vi, item.explanation_en, item.explanation_vi]
+    .flatMap(scalarFigures));
+  for (const [option] of options) used.add(scalarValue(option[2]));
+  const replacements = item.options.slice();
+  const step = pressure ? 5 : 0.05;
+  const decimals = Math.max(...[en, vi].map(match => match[2].split(/[.,]/)[1]?.length ?? 0), pressure ? 0 : 2);
+  const alternatives = [-1, 1, -2, 2, -3, 3].map(n => (keyValue + n * step).toFixed(decimals))
+    .filter(value => Number(value) > 0 && Number(value) !== 1 && !used.has(Number(value)));
+  for (const index of conflicting) {
+    const number = alternatives.shift();
+    if (number === undefined) return null;
+    replacements[index] = Object.fromEntries(['en', 'vi'].map((lang, i) => {
+      const [, before, original, after = ''] = options[index][i];
+      return [lang, before + (original.includes(',') ? number.replace('.', ',') : number) + after];
+    }));
+  }
+  return {...item, options: replacements};
+}
+
 function orderedCitations(candidate) {
   return {...candidate, excerpt: candidate.excerpt.slice().reverse(), quotes: candidate.quotes.slice().reverse()};
 }
@@ -521,6 +569,21 @@ async function buildCaseSet(ground, excerpts, header, seen, options, clinicalCou
         if (!filled && ['numbers', 'stem-numbers', 'dose', 'claims', 'effects', 'endpoint', 'comparative', 'attribution'].includes(reason)) {
           const completed = completeCitation(item, ground, candidate);
           if (completed) { candidate = completed; reason = ''; }
+        }
+        if (reason === 'ambiguous' || (!reason && candidate.quotes)) {
+          let revised = replaceReportedDistractors(candidate, ground);
+          if (revised) {
+            let revisedReason = CaseQuiz.rejectReason(revised, groundFor(revised, ground));
+            if (revisedReason === 'citation-order') {
+              revised = orderedCitations(revised);
+              revisedReason = CaseQuiz.rejectReason(revised, groundFor(revised, ground));
+            }
+            if (!revisedReason) {
+              candidate = revised;
+              reason = '';
+              options.log('Replaced reported-number distractors before independent re-solve.');
+            }
+          }
         }
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
             items.some(q => q && stemKey(q['stem_' + l]) === stemKey(candidate['stem_' + l])))) reason = 'duplicate';

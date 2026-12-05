@@ -82,8 +82,8 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
     assert.match(system, /Set "excerpt" to the 1-based integer index/);
     assert.match(system, /put the excerpt that supports the key finding in the correct option first/);
     assert.match(system, /Do not include a quote field/);
-    assert.match(system, /Every number in a stem, option, or explanation must appear exactly as written in a cited excerpt/);
-    assert.match(system, /Never use the keyed estimate’s confidence limits or other figures from the excerpt reporting the keyed estimate as distractors/);
+    assert.match(system, /Every number in a stem, keyed option or explanation must appear exactly as written in a cited excerpt/);
+    assert.match(system, /never reuse a reported number, including a comparator arm’s target or achieved mean, another endpoint’s estimate, or either CI bound/);
     assert.match(system, /Do not calculate differences, convert HR or RR to percentages \(e\.g\. 30% from HR 0\.70\), or round/);
     assert.match(system, /in option text or explanations \(never say "Answer A"\)/);
     assert.match(system, /exactly 4 options\. Do not prefix or mention option letters in option text/);
@@ -554,7 +554,7 @@ const quiet = () => {};
       }
       assert.match(system, /if the excerpt gives an estimate without naming its measure, call it the reported estimate, not HR, RR, or OR/);
       assert.match(system, /Never ask for enrollment counts, sample sizes, or which arm enrolled the most or fewest patients/);
-      assert.match(system, /Claim statistical significance only when the excerpt explicitly states it/);
+      assert.match(system, /If the excerpt gives only an estimate, CI or P value, report it without calling the effect significant, non-significant, beneficial or equivalent/);
       assert.match(system, /omit phrases like "option B is correct", "đáp án B đúng", or "\(B\)"/);
       switch (++yieldReplies) {
         case 1: return reply({questions: [
@@ -1114,6 +1114,85 @@ const quiet = () => {};
   ]);
   assert.ok(shapeLogs.every(m => !m.includes(hiddenStem) && !m.includes(hiddenKey)));
   console.log("December 3 malformed reply: 35-item array logged without content; a fruitless first repair starts a fresh draft: OK");
+  const dec05 = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-05-p10-focused");
+  const dec05Cases = require("./fixtures/dec05_reported_distractors.json");
+  const dec05Ground = CaseQuiz.grounding(dec05);
+  const cited = kase => ({...kase, quote: dec05Ground.excerpts[kase.excerpt - 1]});
+  for (const kase of dec05Cases) assert.equal(CaseQuiz.rejectReason(cited(kase), dec05Ground), "ambiguous");
+  for (const solverAccepts of [true, false]) {
+    publishLessons([dec05]);
+    const calls = [], logs = [];
+    let time = 0;
+    assert.equal(await main({root, env: {...env, REGENERATE_QUIZ_SETS: "true"}, date: dec05.date, now: () => time,
+      budgetMs: 1, log: m => logs.push(m), fetchImpl: async (_, request) => {
+        const [system, user] = requestBody(request).messages.map(m => m.content);
+        if (!system.startsWith("Independently answer")) {
+          calls.push("draft");
+          assert.match(system, /Do not offer its CI bounds 0\.86 or 1\.06 as distractors/);
+          assert.match(system, /distinguish assigned targets from achieved measurements/);
+          return reply({questions: dec05Cases});
+        }
+        calls.push("solve");
+        assert.equal([...user.matchAll(/^Q\d+: /gm)].length, 3);
+        assert.doesNotMatch(user.split("QUESTIONS:\n")[1], /[B-D]\. EN: (?:<140|133\.2|0\.86|1\.06)\b/);
+        assert.match(user, /EN: 116\.6 mm Hg \| VI: 116,6 mm Hg/);
+        time++;
+        return reply({answers: solverAccepts ? [["A"], ["A"], ["A"]] : [["A"], ["A"], ["A", "B"]],
+          explanations: dec05Cases.map(() => ({en: true, vi: true}))});
+      }}), solverAccepts ? 1 : 0);
+    assert.deepEqual(calls, ["draft", "solve"], "local replacements still require one independent re-solve");
+    assert.equal(logs.filter(m => m.startsWith("Replaced reported-number distractors")).length, 3);
+    if (!solverAccepts) assert.match(logs.join("\n"), /case item 3: resolve/);
+  }
+  const [target, mean, ratio] = dec05Cases;
+  async function replayTwoCitations(question, originalReason, reportedFigure) {
+    const original = {...question, quotes: question.excerpt.map(n => dec05Ground.excerpts[n - 1])};
+    assert.equal(CaseQuiz.rejectReason(original, dec05Ground), originalReason);
+    const calls = [];
+    let time = 0;
+    assert.equal(await main({root, env: {...env, REGENERATE_QUIZ_SETS: "true"}, date: dec05.date, now: () => time,
+      budgetMs: 1, log: quiet, fetchImpl: async (_, request) => {
+        const [system, user] = requestBody(request).messages.map(m => m.content);
+        if (!system.startsWith("Independently answer")) {
+          calls.push(user.includes("REPAIR SLOTS:") ? "repair" : "draft");
+          return reply({questions: [question, target, ratio]});
+        }
+        calls.push(user);
+        time++;
+        return reply({answers: [["A"], ["A"], ["A"]],
+          explanations: dec05Cases.map(() => ({en: true, vi: true, primary: true}))});
+      }}), 1);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], "draft");
+    const [exam] = calls[1].split("QUESTIONS:\n")[1].split("\n\nQ2: ");
+    assert.match(exam, /^Cited excerpt: \[2\], \[1\]$/m);
+    assert.ok(!exam.includes("B. EN: " + reportedFigure));
+    assert.match(exam, /B\. EN: 116\.6 mm Hg \| VI: 116,6 mm Hg/);
+  }
+  await replayTwoCitations({...mean, excerpt: [2, 1],
+    options: [mean.options[0], {en: "120.0 mm Hg", vi: "120,0 mm Hg"}, ...mean.options.slice(2)]}, "", "120.0 mm Hg");
+  const reversedMean = {...mean, excerpt: [1, 2]};
+  assert.equal(CaseQuiz.rejectReason({...reversedMean, quotes: dec05Ground.excerpts.slice(0, 2),
+    options: [mean.options[0], {en: "116.6 mm Hg", vi: "116,6 mm Hg"}, ...mean.options.slice(2)]}, dec05Ground),
+  "citation-order", "ambiguity masks the reversed citations until the options are repaired");
+  await replayTwoCitations(reversedMean, "ambiguous", "133.2 mm Hg");
+  const unsafe = [
+    {...mean, options: [mean.options[0], {en: "The standard arm's mean was 133.2 mm Hg", vi: "Trung bình của nhóm chuẩn là 133,2 mm Hg"}, ...mean.options.slice(2)]},
+    {...target, options: [target.options[0], target.options[1], {...target.options[2], vi: "<145 mm Hg"}, target.options[3]]},
+    {...ratio, explanation_en: ratio.explanation_en + " The difference was not statistically significant.",
+      explanation_vi: ratio.explanation_vi + " Khác biệt không có ý nghĩa thống kê."},
+  ];
+  assert.deepEqual(unsafe.map(kase => CaseQuiz.rejectReason(cited(kase), dec05Ground)), ["ambiguous", "ambiguous", "claims"]);
+  let unsafeTime = 0;
+  const unsafeLogs = [];
+  assert.equal(await main({root, env: {...env, REGENERATE_QUIZ_SETS: "true"}, date: dec05.date, now: () => unsafeTime,
+    budgetMs: 1, log: m => unsafeLogs.push(m), fetchImpl: async (_, request) => {
+      assert.doesNotMatch(requestBody(request).messages[0].content, /^Independently answer/);
+      unsafeTime++;
+      return reply({questions: unsafe});
+    }}), 0);
+  assert.equal(unsafeLogs.filter(m => /Rejected case item \d: (?:ambiguous|claims)/.test(m)).length, 3);
+  console.log("December 5 distractor replay: comparator targets, comparator means and CI bounds replaced locally; complex, mismatched and unsupported claims still rejected: OK");
   const guideline = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-11-26-p1-focused");
   const source_url = guideline.primary_source.source_url;
   const sourceText = guideline.quiz_source_texts[source_url];
