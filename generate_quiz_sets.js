@@ -344,6 +344,7 @@ function groundFor(candidate, ground) {
 const SCALAR_OPTION = /^((?:HR\s+|hazard ratio\s+|(?:tỉ|tỷ) số nguy cơ\s+)?(?:<\s*)?)(\d{1,3}(?:[.,]\d{1,2})?)(\s*mm\s*Hg)?$/iu;
 const scalarValue = value => Number(value.replace(',', '.'));
 const optionShell = value => value.toLowerCase().replace(/\s/g, '');
+const scalarFigures = text => (text.match(/\d+(?:[.,]\d+)*/g) || []).map(scalarValue);
 
 function replaceReportedDistractors(item, ground) {
   const key = 'ABCD'.indexOf(item.answer);
@@ -361,11 +362,15 @@ function replaceReportedDistractors(item, ground) {
     scalarValue(pair[0][2]) !== scalarValue(pair[1][2]) ||
     pair.some((match, lang) => optionShell(match[1]) !== optionShell(options[key][lang][1])))) return null;
   const reported = [...CaseQuiz.reportedDistractors(item)];
-  const conflicting = new Set(reported.map(({option}) => option - 1));
-  if ([...conflicting].some(index => !['en', 'vi'].every(lang =>
+  const reportedOptions = new Set(reported.map(({option}) => option - 1));
+  if ([...reportedOptions].some(index => !['en', 'vi'].every(lang =>
     reported.some(hit => hit.option === index + 1 && hit.lang === lang)))) return null;
+  const citedFigures = new Set(CaseQuiz.citedExcerpts(item).flatMap(scalarFigures));
+  const conflicting = options.flatMap(([match], index) =>
+    index !== key && (reportedOptions.has(index) || citedFigures.has(scalarValue(match[2]))) ? [index] : []);
+  if (!conflicting.length) return null;
   const used = new Set([...ground.excerpts, item.stem_en, item.stem_vi, item.explanation_en, item.explanation_vi]
-    .flatMap(value => (value.match(/\d+(?:[.,]\d+)*/g) || []).map(scalarValue)));
+    .flatMap(scalarFigures));
   for (const [option] of options) used.add(scalarValue(option[2]));
   const replacements = item.options.slice();
   const step = pressure ? 5 : 0.05;
@@ -565,7 +570,7 @@ async function buildCaseSet(ground, excerpts, header, seen, options, clinicalCou
           const completed = completeCitation(item, ground, candidate);
           if (completed) { candidate = completed; reason = ''; }
         }
-        if (reason === 'ambiguous') {
+        if (reason === 'ambiguous' || (!reason && candidate.quotes)) {
           const revised = replaceReportedDistractors(candidate, ground);
           if (revised && !CaseQuiz.rejectReason(revised, groundFor(revised, ground))) {
             candidate = revised;

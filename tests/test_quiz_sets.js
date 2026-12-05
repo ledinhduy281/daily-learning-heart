@@ -1145,6 +1145,32 @@ const quiet = () => {};
     if (!solverAccepts) assert.match(logs.join("\n"), /case item 3: resolve/);
   }
   const [target, mean, ratio] = dec05Cases;
+  async function replayTwoCitations(question, originalReason, reportedFigure) {
+    const original = {...question, quotes: question.excerpt.map(n => dec05Ground.excerpts[n - 1])};
+    assert.equal(CaseQuiz.rejectReason(original, dec05Ground), originalReason);
+    const calls = [];
+    let time = 0;
+    assert.equal(await main({root, env: {...env, REGENERATE_QUIZ_SETS: "true"}, date: dec05.date, now: () => time,
+      budgetMs: 1, log: quiet, fetchImpl: async (_, request) => {
+        const [system, user] = requestBody(request).messages.map(m => m.content);
+        if (!system.startsWith("Independently answer")) {
+          calls.push(user.includes("REPAIR SLOTS:") ? "repair" : "draft");
+          return reply({questions: [question, target, ratio]});
+        }
+        calls.push(user);
+        time++;
+        return reply({answers: [["A"], ["A"], ["A"]],
+          explanations: dec05Cases.map(() => ({en: true, vi: true, primary: true}))});
+      }}), 1);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], "draft");
+    const [exam] = calls[1].split("QUESTIONS:\n")[1].split("\n\nQ2: ");
+    assert.match(exam, /^Cited excerpt: \[2\], \[1\]$/m);
+    assert.ok(!exam.includes("B. EN: " + reportedFigure));
+    assert.match(exam, /B\. EN: 116\.6 mm Hg \| VI: 116\.6 mm Hg|B\. EN: 116\.6 mm Hg \| VI: 116,6 mm Hg/);
+  }
+  await replayTwoCitations({...mean, excerpt: [2, 1],
+    options: [mean.options[0], {en: "120.0 mm Hg", vi: "120,0 mm Hg"}, ...mean.options.slice(2)]}, "", "120.0 mm Hg");
   const unsafe = [
     {...mean, options: [mean.options[0], {en: "The standard arm's mean was 133.2 mm Hg", vi: "Trung bình của nhóm chuẩn là 133,2 mm Hg"}, ...mean.options.slice(2)]},
     {...target, options: [target.options[0], target.options[1], {...target.options[2], vi: "<145 mm Hg"}, target.options[3]]},
