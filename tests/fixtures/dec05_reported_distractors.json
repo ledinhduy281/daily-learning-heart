@@ -1,0 +1,50 @@
+[
+  {
+    "type": "case",
+    "pmid": "43020520",
+    "excerpt": 1,
+    "answer": "A",
+    "stem_en": "A clinician reviews the BPROAD protocol. What systolic blood pressure target defined the intensive treatment arm?",
+    "stem_vi": "Một bác sĩ xem xét đề cương BPROAD. Mục tiêu huyết áp tâm thu nào xác định nhóm điều trị tích cực?",
+    "options": [
+      {"en": "<120 mm Hg", "vi": "<120 mm Hg"},
+      {"en": "<130 mm Hg", "vi": "<130 mm Hg"},
+      {"en": "<140 mm Hg", "vi": "<140 mm Hg"},
+      {"en": "<150 mm Hg", "vi": "<150 mm Hg"}
+    ],
+    "explanation_en": "Participants assigned to intensive treatment had a systolic blood pressure target below 120 mm Hg.",
+    "explanation_vi": "Người được phân vào nhóm điều trị tích cực có mục tiêu huyết áp tâm thu dưới 120 mm Hg."
+  },
+  {
+    "type": "case",
+    "pmid": "43020520",
+    "excerpt": 2,
+    "answer": "A",
+    "stem_en": "A patient asks whether the intensive BP target was the same as the achieved mean. After one year, what was the mean systolic blood pressure in the intensive group?",
+    "stem_vi": "Người bệnh hỏi liệu mục tiêu hạ huyết áp tích cực có giống trung bình thực đo hay không. Sau một năm, huyết áp tâm thu trung bình ở nhóm tích cực là bao nhiêu?",
+    "options": [
+      {"en": "121.6 mm Hg", "vi": "121,6 mm Hg"},
+      {"en": "133.2 mm Hg", "vi": "133,2 mm Hg"},
+      {"en": "118.4 mm Hg", "vi": "118,4 mm Hg"},
+      {"en": "130.5 mm Hg", "vi": "130,5 mm Hg"}
+    ],
+    "explanation_en": "The intensive group had a mean SBP of 121.6 mm Hg after one year.",
+    "explanation_vi": "Nhóm điều trị tích cực có huyết áp tâm thu trung bình 121,6 mm Hg sau một năm."
+  },
+  {
+    "type": "case",
+    "pmid": "43020520",
+    "excerpt": 3,
+    "answer": "A",
+    "stem_en": "A patient asks about cognition in BPROAD. During a median follow-up of 3.8 years, what was the reported hazard ratio for all-cause dementia or mild cognitive impairment?",
+    "stem_vi": "Người bệnh hỏi về nhận thức trong BPROAD. Sau thời gian theo dõi trung vị 3,8 năm, tỷ số nguy cơ được báo cáo đối với sa sút trí tuệ mọi nguyên nhân hoặc suy giảm nhận thức nhẹ là bao nhiêu?",
+    "options": [
+      {"en": "0.96", "vi": "0,96"},
+      {"en": "0.86", "vi": "0,86"},
+      {"en": "1.06", "vi": "1,06"},
+      {"en": "1.15", "vi": "1,15"}
+    ],
+    "explanation_en": "The study reported a hazard ratio of 0.96 for the primary cognitive outcome of all-cause dementia or mild cognitive impairment.",
+    "explanation_vi": "Nghiên cứu báo cáo tỷ số nguy cơ 0,96 cho kết cục nhận thức chính là sa sút trí tuệ mọi nguyên nhân hoặc suy giảm nhận thức nhẹ."
+  }
+]
