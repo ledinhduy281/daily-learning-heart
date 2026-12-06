@@ -1057,6 +1057,34 @@ const CaseQuiz = (() => {
     return !claimContent(key.en).length || fields.some(field => splitClaims(field.en).some(clause => !supported(clause)));
   }
 
+  const INSUFFICIENT_FOR_OR_AGAINST = /\binsufficient evidence to recommend for or against\b/;
+  const VI_INSUFFICIENT_FOR_OR_AGAINST = /\b(?:chua|khong) (?:co )?du bang chung de (?:khuyen cao |khuyen nghi )?(?:uu tien|ung ho|thuan) (?:hay|hoac|va) (?:phan doi|chong)\b/;
+  const BP_MEASURES = [
+    [/\b(?:systolic|sbp)\b/, /\b(?:tam thu|sbp)\b/],
+    [/\b(?:diastolic|dbp)\b/, /\b(?:tam truong|dbp)\b/],
+  ];
+
+  function guidelineCaseReason(item) {
+    const primary = claimText(citedExcerpts(item)[0]).en;
+    const key = item.options[KEYS.indexOf(item.answer)];
+    const explanation = claimText(item.explanation_vi);
+    const english = claimText(item.explanation_en);
+    if (/\bdepending on patient characteristics and preferences\b/.test(primary) &&
+        (!/\b(?:characteristics|individual factors)\b/.test(english.en) || !/\bpreferences\b/.test(english.en) ||
+          !/\b(?:dac diem|yeu to ca nhan)\b/.test(explanation.vi) ||
+          !/\b(?:lua chon|mong muon|so thich|uu tien|nguyen vong)\b/.test(explanation.vi))) return 'guideline-qualifier';
+    if (INSUFFICIENT_FOR_OR_AGAINST.test(primary) &&
+        (!VI_INSUFFICIENT_FOR_OR_AGAINST.test(explanation.vi) ||
+          !VI_INSUFFICIENT_FOR_OR_AGAINST.test(claimText(key.vi).vi))) return 'guideline-uncertainty';
+    for (const [en, vi] of [[item.stem_en, item.stem_vi], [key.en, key.vi], [item.explanation_en, item.explanation_vi]]) {
+      const measuresEn = BP_MEASURES.map(([re]) => re.test(claimText(en).en));
+      const measuresVi = BP_MEASURES.map(([, re]) => re.test(claimText(vi).vi));
+      if (measuresEn.some(Boolean) && measuresVi.some(Boolean) &&
+          measuresEn.some((present, i) => present !== measuresVi[i])) return 'guideline-translation';
+    }
+    return '';
+  }
+
   function rejectReason(item, ground) {
     if (!item || typeof item !== 'object' || !['theory', 'case'].includes(item.type)) return 'shape';
     if (ground.source_url) {
@@ -1090,7 +1118,8 @@ const CaseQuiz = (() => {
     if (unsupportedComparative(item)) return 'comparative';
     if (!reportedDistractors(item).next().done) return 'ambiguous';
     if (unsupportedStemNumbers(item).length) return 'stem-numbers';
-    return hasSecondaryAnswer(item) ? 'citation-order' : '';
+    if (hasSecondaryAnswer(item)) return 'citation-order';
+    return ground.source_url ? guidelineCaseReason(item) : '';
   }
 
   function unsupportedDoses(item) {
