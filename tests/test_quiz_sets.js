@@ -1222,8 +1222,8 @@ const quiet = () => {};
       stem_vi: `${vi}, một người trung niên bị tăng huyết áp hỏi về đích điều trị tâm trương. Bác sĩ nên thảo luận điều gì?`,
       options: options("A diastolic goal below 90 mmHg, accounting for individual preferences",
         "Đích huyết áp tâm trương dưới 90 mmHg, có xét lựa chọn của từng người"),
-      explanation_en: "The guideline suggests a diastolic goal below 90 mmHg for people with hypertension aged 30 or older.",
-      explanation_vi: "Hướng dẫn gợi ý đích tâm trương dưới 90 mmHg với người tăng huyết áp từ 30 tuổi trở lên."},
+      explanation_en: "Excerpt 2: The guideline suggests a diastolic goal below 90 mmHg for people with hypertension aged 30 or older, depending on patient characteristics and preferences.",
+      explanation_vi: "Đoạn 2: Hướng dẫn gợi ý đích tâm trương dưới 90 mmHg với người tăng huyết áp từ 30 tuổi trở lên, tùy đặc điểm và lựa chọn của từng người."},
     {excerpt: 3, stem_en: `${en}, a patient with hypertension asks whether to choose the lower diastolic target. What should the clinician say about the evidence?`,
       stem_vi: `${vi}, người bị tăng huyết áp hỏi có nên chọn đích tâm trương thấp hơn hay không. Bác sĩ nên giải thích gì về bằng chứng?`,
       options: [{en: "Evidence is insufficient to favor or oppose the lower goal", vi: "Chưa đủ bằng chứng để ủng hộ hay phản đối đích thấp hơn"},
@@ -1240,11 +1240,15 @@ const quiet = () => {};
     if (system.startsWith("Independently answer")) {
       verifiedRounds++;
       assert.match(system, /supported as written in BOTH languages/);
+      assert.match(user, /VI: \[2\]: Hướng dẫn gợi ý đích tâm trương/);
       for (const quote of sourceText) assert.ok(user.includes(quote));
       return reply({answers: [["A"], ["A"], ["A"]],
         explanations: Array.from({length: 3}, () => ({en: true, vi: true, primary: true}))});
     }
     assert.ok(system.includes(`source_url ("${source_url}")`));
+    assert.match(system, /chưa đủ bằng chứng để ưu tiên hay phản đối/);
+    assert.match(system, /keep reference numbers in the excerpt field only/i);
+    assert.match(user, /THEORY BLANKS.*"answer":"130"/);
     assert.doesNotMatch(system, /pmid \("/);
     assert.ok(user.includes(`VA/DoD v5.0, 2026 (${source_url})`));
     return reply({questions: casesFor(vignette[guidelineRound++])});
@@ -1288,6 +1292,33 @@ const quiet = () => {};
   assert.match(rejectedGuideline.join("\n"), /Rejected case item 2: numbers/);
   assert.match(rejectedGuideline.join("\n"), /Rejected case item 3: source_url/);
   assert.equal(fs.readFileSync(guidelineSetPath, "utf8"), published);
+  const dec06 = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-06-p1-focused");
+  const withdrawn = require("./fixtures/dec06_withdrawn_quiz_set.json");
+  const guidelineGround = CaseQuiz.grounding(dec06);
+  assert.deepEqual(withdrawn.items.map(item => CaseQuiz.rejectReason(item, guidelineGround)),
+    ["guideline-qualifier", "guideline-qualifier", "guideline-uncertainty"]);
+  assert.equal(CaseQuiz.validateCaseSet(dec06, withdrawn), null);
+  const replay = casesFor(vignette[0]);
+  const toStored = ({excerpt, ...item}) => ({...item, quote: sourceText[excerpt - 1]});
+  const bareTheory = {...replay[0], options: withdrawn.items[0].options};
+  assert.equal(CaseQuiz.rejectReason(toStored(bareTheory), guidelineGround), "");
+  const mistranslated = toStored({...replay[1], explanation_vi: replay[1].explanation_vi
+    .replace("Đoạn 2: ", "").replace("tâm trương", "tâm thu")});
+  assert.equal(CaseQuiz.rejectReason(mistranslated, guidelineGround), "guideline-translation");
+  let replayTime = 0;
+  const replayLogs = [];
+  assert.equal(await main({...guidelineArgs, env: {...env, REGENERATE_QUIZ_SETS: "true"},
+    now: () => replayTime, budgetMs: 1, log: msg => replayLogs.push(msg), fetchImpl: async (_, request) => {
+      const system = requestBody(request).messages[0].content;
+      assert.doesNotMatch(system, /^Independently answer/);
+      replayTime++;
+      return reply({questions: [bareTheory, {...replay[1], explanation_vi: replay[1].explanation_vi.replace("Đoạn 2", "Đoạn 7")},
+        {...replay[2], excerpt: 7}]});
+    }}), 0);
+  assert.match(replayLogs.join("\n"), /case item 1: duplicate/);
+  assert.match(replayLogs.join("\n"), /case item 2: numbers/);
+  assert.match(replayLogs.join("\n"), /case item 3: quote/);
+  console.log("December 6 replay: rejects missing qualifiers, incorrect uncertainty and BP translations, theory duplication, and invalid citation labels: OK");
   for (const primary_source of [
     {...guideline.primary_source, kind: "expert_consensus"},
     {...guideline.primary_source, source_url: source_url.replace("https:", "http:")},

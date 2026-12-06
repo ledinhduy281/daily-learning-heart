@@ -71,6 +71,7 @@ function systemPrompt(pmid, philosophy, count, repairing, examples = '', sourceU
     'Do not repeat the concept being tested across vignettes. Cite explicit support for comparisons like shorter, safer or more effective. ' +
     'Name the arm, comparator and time point if relevant, and distinguish assigned targets from achieved measurements. Before replying, check every wrong option against BOTH citations: never reuse a reported number, including a comparator arm’s target or achieved mean, another endpoint’s estimate, or either CI bound. Prefer plausible number-free options. For exact-value questions, wrong numbers must be off-source alternatives in the same measure and units, not claims about other reported results. No paraphrases or supersets of the key. ' +
     'For sources without outcome figures, distinguish the stated scope, participants or perspectives, and what a proposed application assumes beyond the excerpt. Ground each correct claim in one cited sentence; do not turn stated scope into a recommendation or add role duties. ' +
+    (sourceUrl ? 'For guidelines, match the recommendation strength and retain applicability conditions in both explanations, including patient characteristics and preferences when stated. Do not choose a target for an individual when the excerpt leaves the choice conditional. Insufficient evidence to recommend for or against means “chưa đủ bằng chứng để ưu tiên hay phản đối”, not equivalence, permission to choose either target, or advice against the lower target. Keep systolic = tâm thu and diastolic = tâm trương. For outcomes, copy the source label (adverse cardiovascular outcomes = kết cục tim mạch bất lợi); do not substitute events or a specific endpoint. Keep reference numbers in the excerpt field only; omit excerpt numbers from prose. ' : '') +
     'Provide exactly 4 options. Do not prefix or mention option letters in option text or explanations (never say "Answer A"); only the answer field has the letter. Require one defensible answer. ' +
     'All four options must be distinct in each language, and each Vietnamese option must mean the same as its English counterpart. Do not offer both RR/HR = 1.00 and “no difference” (“không khác biệt”) as separate options. Cite the excerpt containing any dose used in the stem, options, or explanations. ' +
     'Lab concentrations such as mmol/L, mg/dL, and mEq/L are not doses. Fictional patient lab values in a stem do not need a regimen citation, but study thresholds must be supported by a cited excerpt. ' +
@@ -320,6 +321,16 @@ function stripAnswerAside(text, answer) {
 
 const stripOptionLabel = value => typeof value === 'string' ? value.replace(/^\s*(?:\([A-D]\)|[A-D][.):])\s*/, '') : value;
 
+const EXCERPT_LABEL = /(?<![\p{L}\p{N}])(?:excerpts?|trích\s+đoạn|đoạn\s+trích|trích|đoạn)\s+((?:\[\s*\d+\s*\]|\d+)(?:\s+(?:and|và)\s+(?:\[\s*\d+\s*\]|\d+))?)(?![\p{L}\p{N}]|[.,]\d)/giu;
+
+function normalizeExcerptLabels(text, indices) {
+  if (typeof text !== 'string') return text;
+  return text.replace(EXCERPT_LABEL, (label, refs) => {
+    const numbers = refs.match(/\d+/g);
+    return numbers.every(n => indices.includes(Number(n))) ? numbers.map(n => '[' + n + ']').join(' ') : label;
+  });
+}
+
 function candidateFor(item, excerpts) {
   const indices = [].concat(item?.excerpt).map(excerptIndex);
   if (!indices.length || indices.length > CaseQuiz.MAX_CASE_EXCERPTS || new Set(indices).size !== indices.length ||
@@ -331,7 +342,11 @@ function candidateFor(item, excerpts) {
         !suppliedQuotes.every((q, i) => q === quotes[i])))) return null;
   const citation = quotes.length === 1 ? {quote: quotes[0]} : {quotes};
   const candidate = {...fields, excerpt: indices.length === 1 ? indices[0] : indices, ...citation, ai_generated: true};
-  for (const lang of ['en', 'vi']) candidate[`explanation_${lang}`] = stripAnswerAside(candidate[`explanation_${lang}`], candidate.answer);
+  for (const lang of ['en', 'vi']) {
+    const field = `explanation_${lang}`;
+    candidate[field] = stripAnswerAside(candidate[field], candidate.answer);
+    if (candidate.source_url) candidate[field] = normalizeExcerptLabels(candidate[field], indices);
+  }
   if (Array.isArray(candidate.options)) candidate.options = candidate.options.map(option =>
     option && {vi: stripOptionLabel(option.vi), en: stripOptionLabel(option.en)});
   return candidate;
@@ -588,6 +603,9 @@ async function buildCaseSet(ground, excerpts, header, seen, options, clinicalCou
         if (!reason && ['en', 'vi'].some(l => seen[l].has(stemKey(candidate['stem_' + l])) ||
             items.some(q => q && stemKey(q['stem_' + l]) === stemKey(candidate['stem_' + l])))) reason = 'duplicate';
         if (!reason && items.some(q => q && CaseQuiz.nearDuplicateCase(q, candidate, ground))) reason = 'duplicate';
+        if (!reason && options.theory.some(row => CaseQuiz.citedExcerpts(candidate).includes(row.quote) &&
+          candidate.options['ABCD'.indexOf(candidate.answer)].en.trim()
+            .match(/^(?:[<≥]\s*)?(\d+(?:[.,]\d+)?)\s*(?:mm\s*Hg)?$/i)?.[1] === row.answer)) reason = 'duplicate';
         if (reason) {
           if (malformed) options.log(`Rejected case item ${slot + 1}: ${reason}; malformed reply shape`);
           else logRejected(options, 'case', slot, reason, candidate || item, ground);
@@ -628,18 +646,21 @@ async function buildSets(lesson, existing, options) {
   const ground = CaseQuiz.grounding(lesson);
   const clinicalCount = ClinicalQuiz.clinicalCount(lesson);
   const excerpts = ground.excerpts.slice(0, 8);
+  const theory = ground.source_url ? ClinicalQuiz.sourceTheoryRows(lesson, ground) : [];
   const examples = sourceExamples(excerpts);
   const citation = ground.source_url ? ground.citation : `PMID ${ground.pmid}`;
   const terms = [...new Set(ground.terms.flatMap(term => term.renderings.map(({vi}) => vi)))];
   const header = `SOURCE (${citation}, ${ground.kind}): ${ground.title}\nEXCERPTS:\n` +
     excerpts.map((e, i) => `[${i + 1}] ${e}`).join('\n') +
-    (terms.length ? `\nUse the lesson's Vietnamese terms wherever applicable: ${terms.join('; ')}.` : '');
+    (terms.length ? `\nUse the lesson's Vietnamese terms wherever applicable: ${terms.join('; ')}.` : '') +
+    (theory.length ? '\nTHEORY BLANKS (do not ask for these answers directly; test application instead): ' +
+      JSON.stringify(theory.map(row => ({excerpt: excerpts.indexOf(row.quote) + 1, answer: row.answer})).filter(row => row.excerpt)) : '');
   const sets = existing.slice(), reasons = {};
   const seen = Object.fromEntries(['en', 'vi'].map(l => [l, new Set(sets.flatMap(s => s.items.map(i => stemKey(i['stem_' + l]))))]));
   let modelIndex = 0;
   for (let round = 0; round < MAX_ROUNDS && sets.length < SETS_PER_LESSON && gate.timeLeft() > 0; round++) {
     const model = models[modelIndex];
-    const {items, problem} = await buildCaseSet(ground, excerpts, header, seen, {...options, model, examples}, clinicalCount);
+    const {items, problem} = await buildCaseSet(ground, excerpts, header, seen, {...options, model, examples, theory}, clinicalCount);
     if (problem) {
       reasons[problem] = (reasons[problem] || 0) + 1;
       if (problem === 'token-budget') break;
