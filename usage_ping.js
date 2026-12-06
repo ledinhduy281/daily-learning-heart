@@ -33,8 +33,7 @@ const UsagePing = (() => {
     return fetcher(url.replace(/record_ping$/,name),{
       method:"POST", headers:{"Content-Type":"application/json",apikey:key,Authorization:`Bearer ${key}`},
       body:JSON.stringify(params), keepalive,
-      redirect:"error", credentials:"omit", referrerPolicy:"no-referrer",
-      ...(keepalive ? {} : {signal:AbortSignal.timeout(8000)})
+      redirect:"error", credentials:"omit", referrerPolicy:"no-referrer", signal:AbortSignal.timeout(8000)
     });
   }
 

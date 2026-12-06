@@ -34,6 +34,16 @@ async function main() {
   assert.deepEqual(calls.slice(2).map(c => c.params.p_vote),[1,-1,0]);
   assert.equal(await events.report(lesson.id,"Đề xuất cải tiến sản phẩm","Use larger text","en"),true);
   assert.deepEqual(calls.at(-1).params,{p_browser_id:"2a".repeat(16),p_lesson_id:"lesson-1",p_reason:"product",p_message:"Use larger text",p_lang:"en"});
+  const feedback = create({storage,request:(name,params,options) => ping.rpc(name,params,{
+    ...options,url:"https://mock.supabase.co/rest/v1/rpc/record_ping",key:"sb_publishable_mock",
+    fetcher:async (_url,request) => {
+      assert.equal(request.keepalive,true);
+      assert.ok(request.signal instanceof AbortSignal);
+      return {ok:true,json:async () => ({ok:true})};
+    }
+  })});
+  assert.equal(await feedback.vote(lesson.id,1),true);
+  assert.equal(await feedback.report(lesson.id,"Đề xuất cải tiến sản phẩm","Use larger text","en"),true);
   assert.ok(calls.every(c => c.params.p_browser_id === ping.browserId(storage)));
   const offline = create({storage,request:async () => { throw new Error("offline"); }});
   assert.equal(await offline.vote(lesson.id,1),false);

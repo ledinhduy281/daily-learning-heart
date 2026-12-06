@@ -12,10 +12,10 @@ const UsageEvents = (() => {
     let queue = [], day, timer, voteChain = Promise.resolve();
     const enabled = () => ping.enabled(storage);
     const clear = () => { cancel(timer); timer = undefined; queue = []; };
-    async function send(name, params, keepalive = false) {
+    async function send(name, params) {
       try {
         const p_browser_id = ping.browserId(storage,random);
-        const result = await request(name,{p_browser_id,...params},{keepalive});
+        const result = await request(name,{p_browser_id,...params},{keepalive:true});
         return result.ok && (await result.json()).ok === true;
       } catch (_) { return false; }
     }
@@ -23,7 +23,7 @@ const UsageEvents = (() => {
       const events = queue;
       clear();
       if (events.length && enabled()) {
-        void send("record_events",{p_day:day,p_events:events},true);
+        void send("record_events",{p_day:day,p_events:events});
       }
     }
     function record(event,{lesson,tab,value = 1} = {}) {
