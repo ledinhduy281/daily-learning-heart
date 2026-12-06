@@ -1,8 +1,8 @@
-const CACHE = "daily-learning-heart-shell-v3";
+const CACHE = "daily-learning-heart-shell-v4";
 const root = self.registration.scope;
 const shell = new Map([
   "", "index.html", "data/briefings.js", "data/quiz_sets.js", "device_profile.js", "sync_config.js", "cloud_sync.js", "search_ranking.js",
-  "clinical_distractors.js", "case_quiz.js", "clinical_mcq.js", "evidence_feed.js", "manifest.json", "icon.svg", "usage_ping.js",
+  "clinical_distractors.js", "case_quiz.js", "clinical_mcq.js", "evidence_feed.js", "manifest.json", "icon.svg", "usage_ping.js", "usage_events.js",
 ].map(path => {
   const url = new URL(path, root);
   return [url.pathname, url.href];

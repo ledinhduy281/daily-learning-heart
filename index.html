@@ -56,6 +56,7 @@
           preference = root.dataset.theme === "dark" ? "light" : "dark";
           try { localStorage.setItem(key, preference); } catch (_) {}
           renderTheme();
+          globalThis.dlhUsageEvents?.record("dark_mode",{value:Number(preference === "dark")});
         });
         renderTheme();
       });
@@ -93,6 +94,7 @@
   <script src="search_ranking.js"></script>
   <script src="evidence_feed.js"></script>
   <script src="usage_ping.js"></script>
+  <script src="usage_events.js"></script>
 
   <style>
     /* ==========================================================================
@@ -4583,9 +4585,11 @@
           <label class="form-field-label" for="feedbackReportComment" id="labelReportCommentPrompt">Nội dung chi tiết gửi Nhà làm sản phẩm:</label>
           <textarea
             id="feedbackReportComment"
+            maxlength="2000" aria-describedby="feedbackPrivacyNote"
             class="supa-textarea"
             placeholder="Mô tả số liệu cần kiểm chứng, đề xuất bổ sung RCT hoặc góp ý trải nghiệm..."
           ></textarea>
+          <p class="profile-note" id="feedbackPrivacyNote">Không nhập thông tin bệnh nhân.</p>
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 8px;">
@@ -4718,7 +4722,7 @@
           </div>
         </details>
         <p class="profile-note profile-status" id="cloudSyncStatus" role="status" aria-live="polite"></p>
-        <label hidden><input type="checkbox" id="usageOptOut"> <span class="profile-note">Tắt đo lường sử dụng ẩn danh / Opt out of anonymous usage measurement</span></label>
+        <label hidden><input type="checkbox" id="usageOptOut"> <span class="profile-note">Tắt đo lường hành vi và sử dụng ẩn danh / Opt out of anonymous behavior and usage measurement</span></label>
       </div>
     </div>
   </div>
@@ -5470,6 +5474,8 @@
       loadDailyEvidence();
       window.addEventListener("online", loadDailyEvidence);
       if (typeof UsagePing !== "undefined") UsagePing.mount(document.getElementById("usageOptOut"));
+      if (typeof UsageEvents !== "undefined") UsageEvents.mount(document.getElementById("usageOptOut"));
+      globalThis.dlhUsageEvents?.record("lesson_open",{lesson:App.selected,value:Number(App.mode === "today")});
       if ("serviceWorker" in navigator && !isFileOrigin()) {
         navigator.serviceWorker.register("offline.js").catch(() => {});
       }
@@ -6033,6 +6039,7 @@
       if (!App.user || !App.selected) return;
       const id = App.selected.id;
       const {enabled} = saveOfflineActivityStore('bookmarked_ids', id, !Dom.btnToggleBookmark.classList.contains('is-active'));
+      globalThis.dlhUsageEvents?.record("bookmark",{lesson:App.selected,value:Number(enabled)});
       updateBookmarkButtonUI();
       renderUserWorkspace();
       renderBriefingsList();
@@ -6155,6 +6162,7 @@
     function setLanguage(lang, opts = {}) {
       const nextLang = lang === "en" ? "en" : "vi";
       const { rerender = true, persist = true } = opts;
+      if (persist && nextLang !== App.currentLang) globalThis.dlhUsageEvents?.record("lang_switch",{value:Number(nextLang === "en")});
       App.currentLang = nextLang;
       if (persist) {
         safeStorageSet(UI_LANG_KEY, nextLang);
@@ -6315,6 +6323,7 @@
       document.getElementById("labelReportReasonPrompt").textContent = isVi
         ? "Chọn nhóm vấn đề hoặc đề xuất:"
         : "Select feedback category:";
+      document.getElementById("feedbackPrivacyNote").textContent = isVi ? "Không nhập thông tin bệnh nhân." : "Do not enter patient information.";
       document.getElementById("labelReportCommentPrompt").textContent = isVi
         ? "Nội dung chi tiết gửi Nhà làm sản phẩm:"
         : "Details for the product team:";
@@ -6607,8 +6616,9 @@
       }
     };
 
-    function selectBriefing(briefing, {markRead = true} = {}) {
+    function selectBriefing(briefing, {markRead = true, measure = markRead} = {}) {
       if (!briefing) return;
+      if (measure) globalThis.dlhUsageEvents?.record("lesson_open",{lesson:briefing,value:Number(App.mode === "today")});
       App.selected = briefing;
       if (App.mode === "history") {
         App.historyPillarId = Number(briefing.pillar_id);
@@ -7316,6 +7326,10 @@
 
       if (App.offlineDemo || isFileOrigin()) {
         saveOfflineFeedbackStore();
+        if (globalThis.dlhUsageEvents) {
+          const sent = await globalThis.dlhUsageEvents.vote(bid,st.user_reaction === "like" ? 1 : st.user_reaction === "dislike" ? -1 : 0);
+          if (!sent) showToast(App.currentLang === "vi" ? "Chỉ lưu lượt bình chọn trên thiết bị." : "Vote saved only on this device.");
+        }
         return;
       }
 
@@ -7356,7 +7370,7 @@
     }
 
     async function submitFeedbackReportModal() {
-      if (!App.selected) return;
+      if (!App.selected || Dom.btnSubmitFeedbackReport.disabled) return;
       const bid = App.selected.id;
       const reason = App.selectedReportReason;
       const comment = Dom.feedbackReportComment.value.trim();
@@ -7368,6 +7382,17 @@
       }
 
       if (!App.serverAvailable || App.offlineDemo || isFileOrigin()) {
+        if (globalThis.dlhUsageEvents) {
+          Dom.btnSubmitFeedbackReport.disabled = true;
+          Dom.feedbackReportComment.disabled = true;
+          const sent = await globalThis.dlhUsageEvents.report(bid,reason,comment,App.currentLang);
+          Dom.btnSubmitFeedbackReport.disabled = false;
+          Dom.feedbackReportComment.disabled = false;
+          if (!sent) {
+            showToast(App.currentLang === "vi" ? "Không gửi được góp ý. Vui lòng thử lại." : "Could not send feedback. Please try again.");
+            return;
+          }
+        }
         const st = getFeedbackState(bid);
         st.reports += 1;
         st.user_reported = true;
@@ -7375,7 +7400,7 @@
         saveOfflineFeedbackStore();
         Dom.feedbackReportComment.value = "";
         closeFeedbackReportModal();
-        showToast(t("toastFeedbackSaved"));
+        showToast(t(globalThis.dlhUsageEvents ? "toastFeedbackSent" : "toastFeedbackSaved"));
         return;
       }
 
@@ -7488,7 +7513,7 @@
           renderPillarHistory();
           if (App.mode === "today") {
             const target = getTodaySingleBriefing();
-            if (target) selectBriefing(target);
+            if (target) selectBriefing(target,{measure:false});
           } else {
             renderBriefingsList();
           }
@@ -7635,6 +7660,7 @@
       const tabs = document.querySelectorAll("#studyTabs [role='tab']");
       for (const tab of tabs) {
         const active = tab.id === id;
+        if (active && tab.getAttribute("aria-selected") !== "true") globalThis.dlhUsageEvents?.record("tab_open",{tab:id === "tabReviewQuiz" ? "quiz" : "home"});
         tab.classList.toggle("active", active);
         tab.setAttribute("aria-selected", String(active));
         tab.tabIndex = active ? 0 : -1;
@@ -7668,6 +7694,9 @@
 
     function bindAppEvents() {
       bindStudyTabs();
+      document.getElementById("dailyEvidence").addEventListener("toggle", event => {
+        if (event.currentTarget.open) globalThis.dlhUsageEvents?.record("evidence_open");
+      });
       Dom.userProfilePill.addEventListener("click", openMyAccountModal);
       Dom.btnCloseAccountModal.addEventListener("click", closeMyAccountModal);
       Dom.myAccountModal.addEventListener("click", e => {
@@ -7757,9 +7786,15 @@
       });
 
       // Search Input
+      let lastSearch = -Infinity;
       Dom.searchBriefingInput.addEventListener("input", (e) => {
         App.mode = "history";
         App.searchQuery = e.target.value;
+        const now = Date.now();
+        if (App.searchQuery.trim()) {
+          if (now - lastSearch > 1500) globalThis.dlhUsageEvents?.record("search");
+          lastSearch = now;
+        } else lastSearch = -Infinity;
         renderBriefingsList();
       });
 
@@ -8416,7 +8451,9 @@
       },
 
       togglePanel(forceState) {
+        const wasOpen = this.isOpen;
         this.isOpen = typeof forceState === "boolean" ? forceState : !this.isOpen;
+        if (this.isOpen && !wasOpen) globalThis.dlhUsageEvents?.record("chat_open");
         Dom.ebmChatPanel.classList.toggle("open", this.isOpen);
         Dom.ebmChatPanel.setAttribute("aria-hidden", this.isOpen ? "false" : "true");
         if (this.isOpen) {
@@ -9086,6 +9123,7 @@
 
       async sendQuestion(query) {
         if (this.isBusy) return;
+        globalThis.dlhUsageEvents?.record("chat_question");
         this.isBusy = true;
         Dom.btnSendChat.disabled = true;
         Dom.chatInputField.value = "";
@@ -9524,7 +9562,15 @@
         if (!course) return;
         const key = this.sessionKey(this.curPillarId, b);
         const lang = App.currentLang || "vi";
-        const state = CaseQuiz.courseTurn(course, this.store[key]?.course, action, value, lang);
+        const previous = this.store[key]?.course;
+        const state = CaseQuiz.courseTurn(course, previous, action, value, lang);
+        if (action === "restart" || !previous) globalThis.dlhUsageEvents?.record("quiz_start",{lesson:b});
+        if (action === "answer" && previous && !previous.result && (state.result || state.attempts > previous.attempts)) {
+          globalThis.dlhUsageEvents?.record("quiz_answer",{lesson:b,value:Number(state.result === "correct")});
+        }
+        if (["mastered","final_review","exhausted"].includes(state.stage) && previous?.stage !== state.stage) {
+          globalThis.dlhUsageEvents?.record("quiz_set_completed",{lesson:b});
+        }
         this.store[key] = {course: state};
         this.saveStore();
         this.renderUI();
@@ -9548,6 +9594,7 @@
           return;
         }
         const items = this.courseFor(b)?.items || ClinicalQuiz.validateSet(b, set.items);
+        globalThis.dlhUsageEvents?.record("quiz_set_open",{lesson:b});
         const cases = items.filter(i => i.type === "case").length;
         const done = this.quizSets.pressesLeft() <= 0;
         status(isVi ? `Bộ mới: ${items.length - cases} câu lý thuyết, ${cases} câu tình huống lâm sàng.${done ? " Hôm nay thiết bị này đã dùng hết 2 lượt tạo câu hỏi mới." : ""}`
@@ -10318,6 +10365,7 @@
           this.courseAction("restart");
           return;
         }
+        globalThis.dlhUsageEvents?.record("quiz_start",{lesson:App.selected || getTodaySingleBriefing()});
         const sess = this.getSession();
         sess.session_id = this.newQuizId();
         sess.question_id = this.newQuizId();
@@ -10489,6 +10537,12 @@
           if (!isCurrent()) {typing.remove();return;}
           const out = await this.runClientSocratic(b, sess, action, userAnswer, lang, selectedChoice);
           if (!isCurrent()) {typing.remove();return;}
+          if (action === "answer" && selectedChoice && (out.eval === "correct" || out.eval === "wrong" || out.state.question_index > sess.question_index)) {
+            globalThis.dlhUsageEvents?.record("quiz_answer",{lesson:b,value:Number(out.eval !== "wrong")});
+          }
+          if (["mastered","complete"].includes(out.state.phase) && out.state.phase !== sess.phase) {
+            globalThis.dlhUsageEvents?.record("quiz_set_completed",{lesson:b});
+          }
           Object.assign(sess, out.state);
           sess.options_lang = lang;
           sess.started = true;

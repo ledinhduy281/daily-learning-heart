@@ -3095,7 +3095,7 @@ class EBMRequestHandler(SimpleHTTPRequestHandler):
         public_assets = {'index.html', 'device_profile.js', 'sync_config.js', 'cloud_sync.js', 'search_ranking.js',
                          'clinical_distractors.js', 'case_quiz.js', 'clinical_mcq.js',
                          'manifest.json', 'icon.svg', 'data/briefings.js', 'data/quiz_sets.js',
-                         'offline.js', 'evidence_feed.js', 'usage_ping.js', 'data/pipeline/briefing.json',
+                         'offline.js', 'evidence_feed.js', 'usage_ping.js', 'usage_events.js', 'data/pipeline/briefing.json',
                          'data/pipeline/evidence.parquet'}
         allowed = {(BASE_DIR / name).resolve() for name in public_assets}
         if target not in allowed or target in (USERS_PATH.resolve(), FEEDBACK_PATH.resolve()):

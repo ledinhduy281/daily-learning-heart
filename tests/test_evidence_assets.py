@@ -20,6 +20,7 @@ class EvidenceAssetTests(unittest.TestCase):
             (output / "evidence.parquet").write_bytes(b"parquet")
             (output / "internal.json").write_text("{}")
             (Path(directory) / "offline.js").write_text("/* service worker */")
+            (Path(directory) / "usage_events.js").write_text("/* usage events */")
             with app.ThreadingHTTPServer(("127.0.0.1", 0), app.EBMRequestHandler) as server:
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -31,6 +32,8 @@ class EvidenceAssetTests(unittest.TestCase):
                         self.assertEqual(response.read(), b"parquet")
                     with urlopen(base + "/offline.js", timeout=5) as response:
                         self.assertEqual(response.status, 200)
+                    with urlopen(base + "/usage_events.js", timeout=5) as response:
+                        self.assertEqual(response.read(), b"/* usage events */")
                     with self.assertRaises(HTTPError) as exc:
                         urlopen(base + "/data/pipeline/internal.json", timeout=5)
                     self.assertEqual(exc.exception.code, 403)
