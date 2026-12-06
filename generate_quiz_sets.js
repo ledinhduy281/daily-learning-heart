@@ -321,7 +321,11 @@ function stripAnswerAside(text, answer) {
 
 const stripOptionLabel = value => typeof value === 'string' ? value.replace(/^\s*(?:\([A-D]\)|[A-D][.):])\s*/, '') : value;
 
-const EXCERPT_LABEL = /(?<![\p{L}\p{N}])(?:excerpts?|trích\s+đoạn|đoạn\s+trích|trích|đoạn)\s+((?:\[\s*\d+\s*\]|\d+)(?:\s+(?:and|và)\s+(?:\[\s*\d+\s*\]|\d+))?)(?![\p{L}\p{N}]|[.,]\d)/giu;
+const EXCERPT_NUMBER = /(?:(?:số|no\.)\s+|#\s*)?(?:\[\s*\d+\s*\]|\d+)/u.source;
+const EXCERPT_LABEL = new RegExp(
+  /(?<![\p{L}\p{N}])(?:excerpts?|trích\s+đoạn|đoạn\s+trích|trích|đoạn)\s+/.source +
+  '(' + EXCERPT_NUMBER + '(?:\\s+(?:and|và)\\s+' + EXCERPT_NUMBER + ')?)' +
+  /(?![\p{L}\p{N}]|[.,]\d)/.source, 'giu');
 
 function normalizeExcerptLabels(text, indices) {
   if (typeof text !== 'string') return text;

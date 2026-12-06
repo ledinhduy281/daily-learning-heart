@@ -1240,6 +1240,7 @@ const quiet = () => {};
     if (system.startsWith("Independently answer")) {
       verifiedRounds++;
       assert.match(system, /supported as written in BOTH languages/);
+      assert.match(user, /EN: \[2\]: The guideline suggests a diastolic goal below 90 mmHg/);
       assert.match(user, /VI: \[2\]: Hướng dẫn gợi ý đích tâm trương/);
       for (const quote of sourceText) assert.ok(user.includes(quote));
       return reply({answers: [["A"], ["A"], ["A"]],
@@ -1251,7 +1252,11 @@ const quiet = () => {};
     assert.match(user, /THEORY BLANKS.*"answer":"130"/);
     assert.doesNotMatch(system, /pmid \("/);
     assert.ok(user.includes(`VA/DoD v5.0, 2026 (${source_url})`));
-    return reply({questions: casesFor(vignette[guidelineRound++])});
+    const questions = casesFor(vignette[guidelineRound]);
+    const enLabel = ["Excerpt 2", "excerpt no. 2", "Excerpt #2"][guidelineRound++];
+    questions[1].explanation_en = questions[1].explanation_en.replace("Excerpt 2", enLabel);
+    questions[1].explanation_vi = questions[1].explanation_vi.replace("Đoạn 2", "Đoạn số 2");
+    return reply({questions});
   }}), 3);
   assert.equal(verifiedRounds, 3);
   const published = fs.readFileSync(guidelineSetPath, "utf8");
@@ -1312,7 +1317,7 @@ const quiet = () => {};
       const system = requestBody(request).messages[0].content;
       assert.doesNotMatch(system, /^Independently answer/);
       replayTime++;
-      return reply({questions: [bareTheory, {...replay[1], explanation_vi: replay[1].explanation_vi.replace("Đoạn 2", "Đoạn 7")},
+      return reply({questions: [bareTheory, {...replay[1], explanation_vi: replay[1].explanation_vi.replace("Đoạn 2", "Đoạn số 7")},
         {...replay[2], excerpt: 7}]});
     }}), 0);
   assert.match(replayLogs.join("\n"), /case item 1: duplicate/);
