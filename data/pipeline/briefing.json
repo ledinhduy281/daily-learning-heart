@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-12-05",
+  "date": "2026-12-06",
   "sources": {
     "pubmed": {
       "status": "ok",
@@ -43,22 +43,6 @@
       "journal": "J Diabetes Metab Disord",
       "study_type": "Journal Article",
       "topic": "heart_failure",
-      "evidence_type": "other_publication",
-      "journal_tier": "other_journal",
-      "evidence_score": 30,
-      "relevance_score": 100
-    },
-    {
-      "evidence_id": "pubmed:43116019",
-      "source": "pubmed",
-      "source_id": "43116019",
-      "pmid": "43116019",
-      "title": "Comparison of Doppler and automated cuff blood pressure measurements with invasive monitoring in HeartMate 3 patients.",
-      "source_date": "2026-11-13",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43116019/",
-      "journal": "JHLT Open",
-      "study_type": "Journal Article",
-      "topic": "hypertension_risk",
       "evidence_type": "other_publication",
       "journal_tier": "other_journal",
       "evidence_score": 30,
@@ -491,6 +475,22 @@
       "journal": "Scand Cardiovasc J",
       "study_type": "Journal Article",
       "topic": "coronary_disease",
+      "evidence_type": "other_publication",
+      "journal_tier": "other_journal",
+      "evidence_score": 30,
+      "relevance_score": 60
+    },
+    {
+      "evidence_id": "pubmed:43039853",
+      "source": "pubmed",
+      "source_id": "43039853",
+      "pmid": "43039853",
+      "title": "Postoperative atrial fibrillation and use of oral anticoagulants after cardiac surgery: a real-life, single-centre study.",
+      "source_date": "2027-12-01",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43039853/",
+      "journal": "Scand Cardiovasc J",
+      "study_type": "Journal Article",
+      "topic": "arrhythmia",
       "evidence_type": "other_publication",
       "journal_tier": "other_journal",
       "evidence_score": 30,
