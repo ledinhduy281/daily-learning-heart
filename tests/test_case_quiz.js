@@ -272,7 +272,14 @@ assert.equal(CaseQuiz.rejectReason({...reportedNull, quotes: caveatedQuotes}, {.
   "a source caveat does not ground an affirmative null conclusion");
 assert.equal(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: corrected.slice(0, 3)}), null,
   "changing only the vignette does not create another question about the same cited estimate");
-assert.ok(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: [corrected[0], corrected[1], pooled]}),
+const eventCount = {...pooled,
+  stem_en: "A woman with atrial fibrillation is considering LAAC. How many LAAC participants and control subjects experienced the primary efficacy outcome?",
+  stem_vi: "Một phụ nữ rung nhĩ đang cân nhắc bít tiểu nhĩ trái. Có bao nhiêu người ở nhóm can thiệp và nhóm chứng gặp tiêu chí hiệu quả chính?",
+  options: options(["142 and 133", "129 and 121", "105 and 150", "125 and 116"]),
+  explanation_en: "The primary efficacy outcome occurred in 142 LAAC participants and 133 control subjects.",
+  explanation_vi: "Tiêu chí hiệu quả chính xảy ra ở 142 người trong nhóm bít tiểu nhĩ trái và 133 người trong nhóm chứng.",
+};
+assert.ok(CaseQuiz.validateCaseSet(dec01Lesson, {...dec01Sets[0], items: [corrected[0], corrected[1], eventCount]}),
   "another question on the same excerpt can test a different reported quantity");
 console.log("December 1 regressions: LAAC anatomy, pooled comparator, null claims and repeated estimate questions: OK");
 
@@ -472,7 +479,7 @@ const stareeGround = {pmid, excerpts: [quote, stareeRegimen]};
 const {quote: _single, ...caseFields} = kase;
 const reportedEvents = {...caseFields, quotes: [quote, stareeRegimen], options: options(["297 and 412", "412 and 297", "297 and 4987", "4984 and 412"]),
   stem_en: "A 72‑year‑old community‑dwelling patient with no history of cardiovascular disease, diabetes, or dementia was prescribed atorvastatin 40 mg daily. After a median of 5.9 years of follow‑up, how many patients experienced a primary cardiovascular event in the atorvastatin group compared with the placebo group?",
-  stem_vi: "Một bệnh nhân 72 tuổi, sống trong cộng đồng, không có tiền sử bệnh tim mạch, tiểu đường hay mất trí nhớ, được kê đơn atorvastatin 40 mg mỗi ngày. Sau 5,9 năm theo dõi, có bao nhiêu bệnh nhân đã xảy ra sự kiện tim mạch chính trong nhóm điều trị atorvastatin so với nhóm giả dược?",
+  stem_vi: "Một bệnh nhân 72 tuổi, sống trong cộng đồng, không có tiền sử bệnh tim mạch, tiểu đường hay mất trí nhớ, được kê đơn atorvastatin 40 mg mỗi ngày. Sau trung vị 5,9 năm theo dõi, có bao nhiêu bệnh nhân đã xảy ra biến cố tim mạch chính trong nhóm điều trị atorvastatin so với nhóm giả dược?",
   explanation_en: "The trial recorded 297 in the atorvastatin group and 412 in the placebo group.",
   explanation_vi: "Thử nghiệm ghi nhận 297 trong nhóm atorvastatin và 412 trong nhóm giả dược."};
 assert.equal(CaseQuiz.rejectReason(reportedEvents, stareeGround), "", "the valid live STAREE observed-event question still passes");
@@ -489,6 +496,75 @@ const reportedRate = {...individual,
   options: options(["10.9", "12.0", "13.0", "20.0"]),
 };
 assert.equal(CaseQuiz.rejectReason(reportedRate, stareeGround), "", "unreported rate distractors pass");
+const dec07 = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-07-p2-focused");
+const dec07Sets = require("./fixtures/dec07_withdrawn_quiz_sets.json");
+const dec07Ground = CaseQuiz.grounding(dec07);
+for (const set of dec07Sets) {
+  assert.equal(CaseQuiz.validateCaseSet(dec07, set), null);
+  for (const item of set.items) assert.notEqual(CaseQuiz.rejectReason(item, dec07Ground), "");
+  for (let i = 0; i < set.items.length; i++) {
+    for (const other of set.items.slice(i + 1)) {
+      assert.ok(CaseQuiz.nearDuplicateCase(set.items[i], other, dec07Ground), "same keyed estimate, including plain numeric answers");
+    }
+  }
+}
+const eligibleEstimate = {...dec07Sets[1].items[0],
+  stem_en: "A 72-year-old community-dwelling woman without cardiovascular disease, diabetes, or dementia asks about atorvastatin 40 mg daily. What was the reported hazard ratio for a primary cardiovascular event with atorvastatin versus placebo after a median of 5.9 years?",
+  stem_vi: "Một phụ nữ 72 tuổi sống trong cộng đồng, không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ, hỏi về atorvastatin 40 mg mỗi ngày. Tỉ số nguy cơ của biến cố tim mạch chính với atorvastatin so với giả dược sau trung vị 5,9 năm là bao nhiêu?",
+  explanation_vi: "Nghiên cứu báo cáo tỉ số nguy cơ 0,70 cho biến cố tim mạch chính với atorvastatin so với giả dược."};
+const estimateReason = item => CaseQuiz.rejectReason(item, {...dec07Ground, excerpts: CaseQuiz.citedExcerpts(item)});
+assert.equal(estimateReason(eligibleEstimate), "");
+assert.equal(estimateReason({...eligibleEstimate, stem_vi: eligibleEstimate.stem_vi.replace("trung vị", "trung bình")}), "trial-translation");
+assert.equal(estimateReason({...eligibleEstimate, stem_vi: eligibleEstimate.stem_vi.replace("trung vị ", "")}), "trial-translation");
+assert.equal(estimateReason({...eligibleEstimate, stem_vi: eligibleEstimate.stem_vi.replace("sống trong cộng đồng", "sống độc lập")}), "trial-translation");
+for (const [lang, original, excluded] of [
+  ["en", "without cardiovascular disease, diabetes, or dementia", "without cardiovascular disease but with diabetes"],
+  ["en", "without cardiovascular disease, diabetes, or dementia", "with well-controlled diabetes"],
+  ["en", "without cardiovascular disease, diabetes, or dementia", "with known mild dementia"],
+  ["en", "without cardiovascular disease, diabetes, or dementia", "with a history of dementia"],
+  ["vi", "không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ", "không có bệnh tim mạch nhưng mắc đái tháo đường"],
+  ["vi", "không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ", "có sa sút trí tuệ"],
+  ["vi", "không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ", "mắc bệnh đái tháo đường đã kiểm soát tốt"],
+]) {
+  const field = "stem_" + lang;
+  assert.equal(estimateReason({...eligibleEstimate, [field]: eligibleEstimate[field].replace(original, excluded)}), "trial-exclusion");
+}
+const {quotes: [estimateQuote], ...estimateFields} = eligibleEstimate;
+assert.equal(estimateReason({...estimateFields, quote: estimateQuote,
+  stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia asks about atorvastatin 40 mg daily", "with diabetes asks about the study"),
+  stem_vi: eligibleEstimate.stem_vi.replace("hỏi về atorvastatin 40 mg mỗi ngày", "hỏi về nghiên cứu")}),
+  "trial-exclusion", "the lesson's eligibility applies even if the case leaves out the eligibility citation");
+const criteriaEstimate = {...eligibleEstimate,
+  stem_en: "A 72-year-old community-dwelling woman asks about atorvastatin 40 mg daily, noting that the trial excluded any patient with diabetes or dementia. " +
+    eligibleEstimate.stem_en.split(". ").at(-1),
+  stem_vi: "Một phụ nữ 72 tuổi sống trong cộng đồng hỏi về atorvastatin 40 mg mỗi ngày. Những bệnh nhân mắc đái tháo đường hay sa sút trí tuệ bị loại trừ khỏi nghiên cứu. " +
+    eligibleEstimate.stem_vi.split(". ").at(-1)};
+assert.equal(estimateReason(criteriaEstimate), "", "a trial exclusion is not a patient diagnosis");
+assert.equal(estimateReason({...criteriaEstimate,
+  stem_en: criteriaEstimate.stem_en.replace("with diabetes or dementia.", "with diabetes or dementia, but she has diabetes.")}),
+  "trial-exclusion", "trial criteria do not mask a diagnosis in the same sentence");
+for (const [lang, sentence] of [
+  ["en", "The trial excluded people with diabetes, and she has diabetes."],
+  ["en", "The eligibility report says she is among the excluded patients with dementia."],
+  ["vi", "Nghiên cứu loại trừ những người mắc đái tháo đường, và bà ấy mắc đái tháo đường."],
+]) {
+  const field = "stem_" + lang;
+  const [vignette, question] = eligibleEstimate[field].split(". ");
+  assert.equal(estimateReason({...eligibleEstimate, [field]: vignette + ". " + sentence + " " + question}),
+    "trial-exclusion", sentence);
+}
+for (const negated of ["without diabetes", "with no diabetes or history of dementia", "with no diabetes or a history of dementia"]) {
+  assert.equal(estimateReason({...eligibleEstimate,
+    stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia", negated)}), "", negated);
+}
+assert.equal(estimateReason({...eligibleEstimate,
+  stem_en: eligibleEstimate.stem_en.replace("community-dwelling woman", "community-dwelling non-diabetic woman")}), "",
+  "a hyphenated negative adjective is not a diagnosis");
+for (const mixed of ["with no dementia but she has diabetes", "not known to have diabetes", "with possible diabetes", "with no known diabetes"]) {
+  assert.equal(estimateReason({...eligibleEstimate,
+    stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia", mixed)}), "trial-exclusion", mixed);
+}
+assert.equal(CaseQuiz.nearDuplicateCase(eligibleEstimate, reportedRate, dec07Ground), false, "HR and incidence are distinct");
 for (const [lang, key, distractor] of [
   ["en", "10.9/1000 PY", "15.5/1000 PY"],
   ["en", "10.9 events per 1000 person-years", "15.5 events per 100 person-years"],
