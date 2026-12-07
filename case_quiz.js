@@ -1110,9 +1110,12 @@ const CaseQuiz = (() => {
     exclusionList('(?:' + EXCLUSION_TERMS.map(([en]) => en).join('|') + ')', 'and|or') + ')', 'g');
   const PATIENT_EXCLUSION = {
     en: {negation: 'with no(?: history of)?|without(?: a history of)?|no(?: history of)?|(?:does not|doesn t) have|(?:has|had) neither',
-      join: 'and|or|nor', positive: 'with(?: (?:a )?history of)?|(?:has|had|have)(?: (?:a )?history of)?|history of|diagnosed with|(?:living|lives) with', own: /^(?:he|she|they|the patient)\b/},
+      join: 'and|or|nor', positive: 'with(?: (?:a )?history of)?|(?:has|had|have)(?: (?:a )?history of)?|history of|diagnosed with|(?:living|lives) with',
+      modifier: '(?:(?:well|poorly) controlled|controlled|uncontrolled|known|newly diagnosed|long standing|longstanding|mild|moderate|severe|advanced|possible|suspected)',
+      own: /^(?:he|she|they|the patient)\b/},
     vi: {negation: 'khong(?: co(?: tien su(?: mac)?)?| mac| bi)?|chua(?: co| tung)?(?: mac| bi)?',
       join: 'va|hay|hoac|lan', positive: 'co(?: tien su(?: mac)?)?|mac|bi|da tung (?:mac|bi)',
+      modifier: '(?:benh|nghi ngo|co the|moi duoc chan doan)',
       own: /^(?:benh nhan|mot (?:phu nu|dan ong|nguoi \d+ tuoi)|(?:ong|ba|anh|co) ay)\b/},
   };
   function trialExclusions(excerpts, lesson) {
@@ -1141,8 +1144,8 @@ const CaseQuiz = (() => {
     }
     if (!exclusions.length) return '';
     for (const [i, lang] of ['en', 'vi'].entries()) {
-      const {negation, join, positive, own} = PATIENT_EXCLUSION[lang];
-      const terms = '(?:' + EXCLUSION_TERMS.map(pair => pair[i]).join('|') + ')';
+      const {negation, join, positive, modifier, own} = PATIENT_EXCLUSION[lang];
+      const terms = '(?:' + modifier + ' ){0,3}(?:' + EXCLUSION_TERMS.map(pair => pair[i]).join('|') + ')';
       const negativeList = wholeWords('(?:' + negation + ') ' + exclusionList(terms, join), 'g');
       const present = wholeWords('(?:' + positive + ') (' + exclusionList(terms, join) + ')', 'g');
       const adjective = lang === 'en' && exclusions.some(([term]) => wholeWords(term).test('diabetic')) &&

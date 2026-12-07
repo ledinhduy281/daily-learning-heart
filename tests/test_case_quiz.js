@@ -519,9 +519,12 @@ assert.equal(estimateReason({...eligibleEstimate, stem_vi: eligibleEstimate.stem
 assert.equal(estimateReason({...eligibleEstimate, stem_vi: eligibleEstimate.stem_vi.replace("sống trong cộng đồng", "sống độc lập")}), "trial-translation");
 for (const [lang, original, excluded] of [
   ["en", "without cardiovascular disease, diabetes, or dementia", "without cardiovascular disease but with diabetes"],
+  ["en", "without cardiovascular disease, diabetes, or dementia", "with well-controlled diabetes"],
+  ["en", "without cardiovascular disease, diabetes, or dementia", "with known mild dementia"],
   ["en", "without cardiovascular disease, diabetes, or dementia", "with a history of dementia"],
   ["vi", "không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ", "không có bệnh tim mạch nhưng mắc đái tháo đường"],
   ["vi", "không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ", "có sa sút trí tuệ"],
+  ["vi", "không có bệnh tim mạch, đái tháo đường hay sa sút trí tuệ", "mắc bệnh đái tháo đường đã kiểm soát tốt"],
 ]) {
   const field = "stem_" + lang;
   assert.equal(estimateReason({...eligibleEstimate, [field]: eligibleEstimate[field].replace(original, excluded)}), "trial-exclusion");
