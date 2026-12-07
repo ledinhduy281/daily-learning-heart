@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-12-06",
+  "date": "2026-12-07",
   "sources": {
     "pubmed": {
       "status": "ok",
@@ -16,22 +16,6 @@
     }
   },
   "items": [
-    {
-      "evidence_id": "pubmed:43135232",
-      "source": "pubmed",
-      "source_id": "43135232",
-      "pmid": "43135232",
-      "title": "Psychological Resilience and Outcomes in Heart Failure.",
-      "source_date": "2026-11-26",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43135232/",
-      "journal": "Mayo Clin Proc Innov Qual Outcomes",
-      "study_type": "Journal Article",
-      "topic": "heart_failure",
-      "evidence_type": "other_publication",
-      "journal_tier": "other_journal",
-      "evidence_score": 30,
-      "relevance_score": 100
-    },
     {
       "evidence_id": "pubmed:43061285",
       "source": "pubmed",
@@ -383,6 +367,22 @@
       "journal_tier": "not_applicable",
       "evidence_score": 20,
       "relevance_score": 100
+    },
+    {
+      "evidence_id": "pubmed:43141172",
+      "source": "pubmed",
+      "source_id": "43141172",
+      "pmid": "43141172",
+      "title": "Successful lymphatic intervention for chylous effusion in restrictive cardiomyopathy with left ventricular assist device: a case report.",
+      "source_date": "2026-10-29",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43141172/",
+      "journal": "JHLT Open",
+      "study_type": "Case Reports, Journal Article",
+      "topic": "cardiomyopathy_pericardial_congenital",
+      "evidence_type": "other_publication",
+      "journal_tier": "other_journal",
+      "evidence_score": 30,
+      "relevance_score": 80
     },
     {
       "evidence_id": "pubmed:42959484",
