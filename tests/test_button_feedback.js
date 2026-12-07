@@ -25,7 +25,7 @@ function setup(lang) {
     deviceStore: DeviceProfile.create(storage, webcrypto),
     window: {EBM_SYNC_ENDPOINT: 'https://sync.test/exec', addEventListener() {}},
     document: {getElementById: element},
-    Dom: {profileDeviceId: element('profileDeviceId')}, App: {currentLang: lang},
+    Dom: {profileDeviceId: element('profileDeviceId'), userProfilePill: {focus() {}}}, App: {currentLang: lang},
     location: {href: 'https://app.test/'}, refreshCloudProfile() {}, refreshDeviceActivity() {},
     setTimeout(fn, ms) {timers.set(++timerId, {fn, ms}); return timerId;},
     clearTimeout: id => timers.delete(id),
@@ -53,8 +53,19 @@ function setup(lang) {
     timers.delete(id);
     fn();
   };
-  return {context, input, button, status, submit, restore, expire, calls, timers,
+  return {context, element, input, button, status, submit, restore, expire, calls, timers,
     set failure(mode) {failure = mode;}, get signal() {return lastSignal;}};
+}
+
+function checkConsentDismissal() {
+  const {element, calls} = setup('vi');
+  const notice = element('cloudConsentNotice');
+  assert.equal(notice.hidden, false);
+  assert.equal(notice.inert, false);
+  element('btnDeclineCloudSync').handlers.click();
+  assert.equal(notice.hidden, true);
+  assert.equal(notice.inert, true);
+  assert.deepEqual(calls, []);
 }
 
 async function checkEmail() {
@@ -180,10 +191,12 @@ function checkVoteButtons() {
 }
 
 (async () => {
+  checkConsentDismissal();
   await checkEmail();
   await checkQueuedEmail();
   await checkRefresh();
   checkVoteButtons();
   console.log('Button feedback: bilingual email progress, network/body/queue timeout, retry, and refresh failure recovery: OK');
   console.log('Lesson vote buttons synchronize active and pressed states: OK');
+  console.log('Cloud consent dialog hides on dismissal without any sync request: OK');
 })().catch(error => {console.error(error); process.exitCode = 1;});
