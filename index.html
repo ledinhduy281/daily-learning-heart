@@ -9928,8 +9928,8 @@
           exhausted: t("Hết câu luyện tập", "Practice bank exhausted"),
         }[stage]);
         set("socraticSubText", [this.quizSourceLabel(b, vi),
-          course.compact ? t("Ôn từng câu, xem bản đồ kỹ năng rồi làm bài kiểm tra.",
-            "Practice one question at a time, track your skills, then take the assessment.") :
+          course.compact ? t("Ôn từng câu rồi làm bài kiểm tra.",
+            "Practice one question at a time, then take the assessment.") :
           t("Bắt đầu với vài câu chẩn đoán, từng câu một. Sau đó xem bản đồ kỹ năng và luyện tập.",
             "Start with a short diagnostic, one question at a time. Then check your skill map and practice."),
           course.compact ? (course.items.some(q => q.type === "case") &&
@@ -9950,7 +9950,11 @@
             data-course-action="${action}" data-value="${value}" ${more}>${escapeHtml(label)}${primary
               ? ' <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>' : ""}</button>`;
         };
-        const map = stage !== "diagnostic" ? `
+        const progress = course.compact ? `
+          <div class="socratic-stat-chips">
+            <span class="socratic-stat-chip">${t("Đã làm", "Answered")} <strong>${state.used.length}/${course.items.length}</strong>${vi ? " câu" : ""}</span>
+          </div>` : "";
+        const map = !course.compact && stage !== "diagnostic" ? `
           <section aria-label="${t("Bản đồ kỹ năng", "Skill map")}">
             <h2>${t("Bản đồ kỹ năng", "Skill map")}</h2>
             <p class="socratic-sub-text">${t("Mục tiêu 4/5. Cần ít nhất hai lần trả lời đúng độc lập; trắc nghiệm không xác nhận mức 5/5.",
@@ -9964,7 +9968,7 @@
                 <div class="socratic-bar-track" aria-hidden="true"><div class="socratic-bar-fill" style="width:${level * 20}%"></div></div>
                 <div class="socratic-subskill-meta">
                   <span>${escapeHtml(this.getLevelName(level, vi))}</span>
-                  ${!course.compact && stage === "practice" && !state.remediation?.length &&
+                  ${stage === "practice" && !state.remediation?.length &&
                     course.items.some((q, j) => q.phase === "practice" && q.skill === i && j !== state.index && !state.used.includes(j))
                     ? button("focus", isFirstPractice ? t("Chọn trọng tâm", "Set focus") : t("Ưu tiên câu tiếp", "Focus next"), i,
                       `aria-pressed="${(isFirstPractice ? item?.skill : state.focus) === i}"`) : ""}
@@ -9981,7 +9985,7 @@
               : `<a href="https://pubmed.ncbi.nlm.nih.gov/${q.pmid}/" target="_blank" rel="noopener noreferrer">PubMed · PMID ${q.pmid}</a>`}</div>
           </div>`;
         if (stage === "final_review") {
-          panel.innerHTML = `<section class="socratic-transcript-card">
+          panel.innerHTML = `${progress}<section class="socratic-transcript-card">
             <h2 tabindex="-1" data-course-heading>${t("Câu chưa đúng trong bài kiểm tra", "Missed assessment questions")}</h2>
             ${state.final.map(({index}) => {
               const q = course.items[index];
@@ -10006,7 +10010,7 @@
               : t("Bạn đã đạt mức 4/5 ở mọi kỹ năng và qua bài kiểm tra tổng hợp.", "You reached 4/5 in every skill and passed the mixed assessment.")
             : t("Bộ này không còn câu kiểm tra độc lập. Nếu còn lượt, hãy mở bộ mới để kiểm tra bằng câu khác.",
                 "No independent checks remain in this set. Open a new set, if available, to practice with different questions.");
-          panel.innerHTML = `${map}<div class="socratic-transcript-card"><h2 tabindex="-1" data-course-heading>${message}</h2></div>${finalReview}`;
+          panel.innerHTML = `${progress}${map}<div class="socratic-transcript-card"><h2 tabindex="-1" data-course-heading>${message}</h2></div>${finalReview}`;
           return;
         }
 
@@ -10024,7 +10028,7 @@
           result = `<p>${verdict} ${t("Đáp án", "Answer")}: ${escapeHtml(q.options.find(o => o.key === q.correct_key).text)}</p>${source(item)}`;
         } else if (state.attempts === 1) result = `<p>${t("Chưa đúng. Thử lại:", "Not quite. Try again:")} ${escapeHtml(item[`hint_${lang}`])}</p>`;
         const type = item.type === "case" ? t("Tình huống lâm sàng", "Clinical case") : t("Lý thuyết", "Theory");
-        panel.innerHTML = `
+        panel.innerHTML = `${progress}
           <div class="socratic-transcript-card socratic-question-card">
             <h2 tabindex="-1" data-course-heading>${title} · ${type}</h2>
             ${state.result ? "" : `<p>${escapeHtml(item[`stem_${lang}`])}</p>`}
