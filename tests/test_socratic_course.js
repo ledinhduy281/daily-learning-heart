@@ -178,7 +178,7 @@ const guidelineHelpers = ["isOfficialGuidelineUrl", "guidelinePdfLink"].map(name
 const escape = vm.runInNewContext(escapeHtml + ";escapeHtml");
 const nodes = {
   socraticCourse: {hidden: true}, socraticTutorSection: {toggleAttribute() {}},
-  socraticPhaseBadge: {}, labelStartSocratic: {}, labelNewQuizSet: {}, btnNewQuizSet: {style: {}},
+  socraticPhaseBadge: {}, socraticSubText: {}, labelStartSocratic: {}, labelNewQuizSet: {}, btnNewQuizSet: {style: {}},
 };
 const App = {currentLang: "vi", selected: {...lesson, lesson_format: "legacy", id: "course-demo"}};
 let saved;
@@ -309,15 +309,23 @@ assert.notEqual(localKey, today.id);
 assert.deepEqual(JSON.parse(saved)[today.id], legacyTheory, "auto-starting the offline course preserves the previous session");
 const localState = () => tutor.store[localKey].course;
 const localQuestion = () => CaseQuiz.courseQuestion(local, localState(), App.currentLang);
+assert.match(markup(), /Đã làm <strong>0\/3<\/strong> câu/);
+assert.doesNotMatch(markup(), /Bản đồ kỹ năng|Mục tiêu 4\/5|Chưa biết/);
+assert.doesNotMatch(nodes.socraticSubText.textContent, /bản đồ kỹ năng/);
 const badChoice = localQuestion().options.find(o => o.key !== localQuestion().correct_key).key;
 tutor.courseAction("answer", badChoice);
 assert.match(markup(), /Chưa đúng\. Thử lại:/);
+assert.match(markup(), /Đã làm <strong>0\/3<\/strong> câu/, "a pending retry does not complete the question");
 assert.doesNotMatch(markup(), /<blockquote>|pubmed\.ncbi/);
 App.currentLang = "en";
 tutor.onLanguageChanged();
 assert.match(markup(), /Not quite\. Try again:/);
+assert.match(markup(), /Answered <strong>0\/3<\/strong>/);
 tutor.courseAction("answer", badChoice);
 assert.match(markup(), /Incorrect after two attempts/);
+assert.match(markup(), /Answered <strong>1\/3<\/strong>/);
+assert.doesNotMatch(markup(), /Skill map|Target: 4\/5|Unaware/);
+assert.doesNotMatch(nodes.socraticSubText.textContent, /track your skills/);
 assert.ok(markup().includes(`<blockquote>“${escape(local.items[0].quote)}”</blockquote>`));
 assert.ok(markup().includes(today.primary_source.source_url));
 tutor.courseAction("next");
@@ -328,6 +336,7 @@ for (let i = 1; i < local.items.length; i++) {
 assert.equal(localState().skills[0].level, 3);
 assert.match(markup(), /Spaced review/);
 tutor.courseAction("answer", localQuestion().correct_key);
+assert.match(markup(), /Answered <strong>3\/3<\/strong>/, "repeating a question does not increase the count");
 tutor.courseAction("next");
 assert.equal(localState().stage, "final");
 assert.match(markup(), /Question 1\/3/);
@@ -355,6 +364,7 @@ for (let attempt = 1; attempt <= 2; attempt++) {
   dualState = CaseQuiz.courseTurn(dualCourse, dualState, "answer", dualWrong, "en");
   tutor.store[dualKey] = {course: dualState};
   tutor.renderCourse(dualSource, dualCourse, dualPanel, false);
+  assert.match(dualPanel.innerHTML, new RegExp(`Answered <strong>${attempt - 1}/6</strong>`));
   if (attempt === 1) assert.doesNotMatch(dualPanel.innerHTML, /<blockquote>/);
   else assert.deepEqual([...dualPanel.innerHTML.matchAll(/<blockquote>(.*?)<\/blockquote>/g)].map(m => m[1]),
     [outcome, regimen].map(text => `“${escape(text)}”`));
