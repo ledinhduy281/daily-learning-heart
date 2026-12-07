@@ -543,6 +543,16 @@ assert.equal(estimateReason(criteriaEstimate), "", "a trial exclusion is not a p
 assert.equal(estimateReason({...criteriaEstimate,
   stem_en: criteriaEstimate.stem_en.replace("with diabetes or dementia.", "with diabetes or dementia, but she has diabetes.")}),
   "trial-exclusion", "trial criteria do not mask a diagnosis in the same sentence");
+for (const [lang, sentence] of [
+  ["en", "The trial excluded people with diabetes, and she has diabetes."],
+  ["en", "The eligibility report says she is among the excluded patients with dementia."],
+  ["vi", "Nghiên cứu loại trừ những người mắc đái tháo đường, và bà ấy mắc đái tháo đường."],
+]) {
+  const field = "stem_" + lang;
+  const [vignette, question] = eligibleEstimate[field].split(". ");
+  assert.equal(estimateReason({...eligibleEstimate, [field]: vignette + ". " + sentence + " " + question}),
+    "trial-exclusion", sentence);
+}
 for (const negated of ["without diabetes", "with no diabetes or history of dementia", "with no diabetes or a history of dementia"]) {
   assert.equal(estimateReason({...eligibleEstimate,
     stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia", negated)}), "", negated);
