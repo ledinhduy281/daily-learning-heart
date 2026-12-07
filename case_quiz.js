@@ -359,7 +359,7 @@ const CaseQuiz = (() => {
       .filter(t => typeof t === 'string' && t.trim());
     return {pmid, ...(source_url ? {source_url, citation: guidelineCitation(source)} : {}),
       kind: source.kind || '', title: source.title || source.name || '', excerpts, terms: lessonTerms(lesson),
-      imagingPci: excerpts.some(comparesImagingPci)};
+      imagingPci: excerpts.some(comparesImagingPci), trialExclusions: trialExclusions(excerpts, lesson)};
   }
 
   function guidelineCitation(source) {
@@ -1085,6 +1085,77 @@ const CaseQuiz = (() => {
     return '';
   }
 
+  const COMMUNITY = {
+    en: wholeWords('community dwelling|(?:live|lives|living) in the community'),
+    vi: wholeWords('song (?:doc lap )?(?:tai|trong|o) cong dong'),
+  };
+  const COMMUNITY_NEGATION = {
+    en: wholeWords('not (?:community dwelling|living in the community)'),
+    vi: wholeWords('khong song (?:doc lap )?(?:tai|trong|o) cong dong'),
+  };
+  const MEDIAN = {en: wholeWords('median'), vi: wholeWords('trung vi')};
+  const PRIMARY_CV_EVENT = {
+    en: wholeWords('primary cardiovascular events?'),
+    wrongVi: wholeWords('su kien tim mach (?:chinh|so cap)|bien co tim mach so cap'),
+  };
+  const EXCLUSION_TERMS = [
+    ['(?:established )?(?:cardiovascular disease|cvd)', 'benh tim mach'],
+    ['(?:type [12] )?(?:diabetes(?: mellitus)?|t[12]dm)|diabetic', '(?:benh )?(?:dai thao duong|tieu duong)(?: (?:type|typ|tuyp|loai) [12])?'],
+    ['dementia', '(?:benh )?(?:sa sut tri tue|mat tri nho)'],
+    ['(?:chronic kidney disease|ckd)', '(?:benh|suy) than man(?: tinh)?|ckd'],
+    ['(?:atrial fibrillation|af)', 'rung nhi'],
+  ];
+  const exclusionList = (terms, join) => terms + '(?: (?:' + join + ' )?' + terms + ')*';
+  const SOURCE_EXCLUSIONS = wholeWords('(?:with no (?:history of )?|without (?:a history of )?|excluded (?:patients |participants )?(?:with )?)(' +
+    exclusionList('(?:' + EXCLUSION_TERMS.map(([en]) => en).join('|') + ')', 'and|or') + ')', 'g');
+  const PATIENT_EXCLUSION = {
+    en: {negation: 'with no(?: history of)?|without(?: a history of)?|no(?: history of)?|(?:does not|doesn t) have|(?:has|had) neither',
+      join: 'and|or|nor', positive: 'with(?: (?:a )?history of)?|(?:has|had|have)(?: (?:a )?history of)?|history of|diagnosed with|(?:living|lives) with', own: /^(?:he|she|they|the patient)\b/},
+    vi: {negation: 'khong(?: co(?: tien su(?: mac)?)?| mac| bi)?|chua(?: co| tung)?(?: mac| bi)?',
+      join: 'va|hay|hoac|lan', positive: 'co(?: tien su(?: mac)?)?|mac|bi|da tung (?:mac|bi)',
+      own: /^(?:benh nhan|mot (?:phu nu|dan ong|nguoi \d+ tuoi)|(?:ong|ba|anh|co) ay)\b/},
+  };
+  function trialExclusions(excerpts, lesson) {
+    const sections = lesson?.teaching?.en;
+    const criteria = [sections?.design, sections?.limits].flat().filter(s => typeof s === 'string');
+    const lists = [...excerpts, ...criteria].flatMap(s => splitClaims(s).flatMap(clause =>
+      [...claimText(clause).en.matchAll(SOURCE_EXCLUSIONS)].map(match => match[2])));
+    return EXCLUSION_TERMS.filter(([en]) => lists.some(list => wholeWords(en).test(list)));
+  }
+
+  function trialPopulationReason(item, ground) {
+    const excerpts = citedExcerpts(item).map(claimText);
+    const community = excerpts.some(q => COMMUNITY.en.test(q.en));
+    const median = excerpts.some(q => MEDIAN.en.test(q.en));
+    const primaryCvEvent = excerpts.some(q => PRIMARY_CV_EVENT.en.test(q.en));
+    const exclusions = ground.trialExclusions ?? trialExclusions(ground.excerpts);
+    if (community || median || primaryCvEvent) {
+      for (const {en, vi} of [{en: item.stem_en, vi: item.stem_vi},
+        {en: item.explanation_en, vi: item.explanation_vi}, ...item.options]) {
+        const first = claimText(en).en, second = claimText(vi).vi;
+        if (community && COMMUNITY.en.test(first) &&
+          (!COMMUNITY.vi.test(second) || COMMUNITY_NEGATION.en.test(first) !== COMMUNITY_NEGATION.vi.test(second))) return 'trial-translation';
+        if (median && MEDIAN.en.test(first) && !MEDIAN.vi.test(second)) return 'trial-translation';
+        if (primaryCvEvent && PRIMARY_CV_EVENT.en.test(first) && PRIMARY_CV_EVENT.wrongVi.test(second)) return 'trial-translation';
+      }
+    }
+    if (!exclusions.length) return '';
+    for (const [i, lang] of ['en', 'vi'].entries()) {
+      const {negation, join, positive, own} = PATIENT_EXCLUSION[lang];
+      const terms = '(?:' + EXCLUSION_TERMS.map(pair => pair[i]).join('|') + ')';
+      const negativeList = wholeWords('(?:' + negation + ') ' + exclusionList(terms, join), 'g');
+      const present = wholeWords('(?:' + positive + ') (' + exclusionList(terms, join) + ')', 'g');
+      const adjective = lang === 'en' && exclusions.some(([term]) => wholeWords(term).test('diabetic')) &&
+        wholeWords('diabetic (?:patient|man|woman|adult)').test(claimText(item.stem_en).en);
+      if (adjective || projectionClauses(item['stem_' + lang], lang).some(clause => {
+        if (!namesPatient(clause, lang) && !own.test(clause)) return false;
+        const affirmed = [...clause.replace(negativeList, ' ').matchAll(present)].map(match => match[2]);
+        return exclusions.some(pair => affirmed.some(list => wholeWords(pair[i]).test(list)));
+      })) return 'trial-exclusion';
+    }
+    return '';
+  }
+
   function rejectReason(item, ground) {
     if (!item || typeof item !== 'object' || !['theory', 'case'].includes(item.type)) return 'shape';
     if (ground.source_url) {
@@ -1119,7 +1190,7 @@ const CaseQuiz = (() => {
     if (!reportedDistractors(item).next().done) return 'ambiguous';
     if (unsupportedStemNumbers(item).length) return 'stem-numbers';
     if (hasSecondaryAnswer(item)) return 'citation-order';
-    return ground.source_url ? guidelineCaseReason(item) : '';
+    return ground.source_url ? guidelineCaseReason(item) : trialPopulationReason(item, ground);
   }
 
   function unsupportedDoses(item) {
@@ -1183,8 +1254,26 @@ const CaseQuiz = (() => {
     return substantialOverlap(first, second, 2) && substantialOverlap(tokens(questionA), tokens(questionB), 2);
   }
 
+  function keyedRatio(item, excerpt) {
+    const key = item.options[KEYS.indexOf(item.answer)].en;
+    const named = effectFigures(key, false);
+    const figures = numbers(key);
+    if (figures.length !== 1) return '';
+    const [value] = figures;
+    if (numbers(excerpt).filter(n => n === value).length !== 1) return '';
+    const sourceRatio = effectFigures(excerpt, false).find(figure => figure.endsWith(' ' + value));
+    if (named.length) return named[0] === sourceRatio ? sourceRatio : '';
+    if (!/^\s*\d+(?:[.,]\d+)?\s*$/.test(key)) return '';
+    return sourceRatio && (effectFigures(item.explanation_en, false).includes(sourceRatio) ||
+      new RegExp('\\b(?:' + Object.keys(RATIO_KIND).filter(measure => RATIO_KIND[measure] === sourceRatio.split(' ')[0])
+        .concat(sourceRatio.split(' ')[0]).join('|') + ')\\b', 'i').test(questionText(item, 'en'))) ? sourceRatio : '';
+  }
+
   function nearDuplicateCase(a, b, ground) {
-    if (citedExcerpts(a)[0] !== citedExcerpts(b)[0]) return false;
+    const [primary] = citedExcerpts(a);
+    if (primary !== citedExcerpts(b)[0]) return false;
+    const ratio = keyedRatio(a, primary);
+    if (ratio && ratio === keyedRatio(b, primary)) return true;
     return CLAIM_LANGUAGES.some(lang => {
       const key = item => item.options[KEYS.indexOf(item.answer)][lang];
       const aq = questionText(a, lang), bq = questionText(b, lang);

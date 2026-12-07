@@ -81,6 +81,8 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
     }
     assert.match(system, /Set "excerpt" to the 1-based integer index/);
     assert.match(system, /put the excerpt that supports the key finding in the correct option first/);
+    assert.match(system, /state the key inclusion and exclusion criteria in the stem or explanation in both languages/);
+    assert.match(system, /changing only the patient’s age or sex still tests the same result/);
     assert.match(system, /Do not include a quote field/);
     assert.match(system, /Every number in a stem, keyed option or explanation must appear exactly as written in a cited excerpt/);
     assert.match(system, /never reuse a reported number, including a comparator arm’s target or achieved mean, another endpoint’s estimate, or either CI bound/);
@@ -171,8 +173,9 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
       }
       if (faults[round] === "claims-completion" && n === 1) {
         q.explanation_en += " The finding was in community-dwelling adults.";
+        q.explanation_vi += " Kết quả này ghi nhận ở người sống tại cộng đồng.";
         assert.equal(CaseQuiz.rejectReason({...q, quote: caseQuote}, {pmid, excerpts: [caseQuote]}), "claims");
-        Object.assign(submitted[n - 1], {explanation_en: q.explanation_en, excerpt: [2, 1]});
+        Object.assign(submitted[n - 1], {explanation_en: q.explanation_en, explanation_vi: q.explanation_vi, excerpt: [2, 1]});
       }
       if (["option-dose-completion", "explanation-dose-completion"].includes(faults[round]) && n === 1) {
         if (faults[round] === "option-dose-completion") {
