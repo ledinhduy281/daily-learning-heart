@@ -534,6 +534,15 @@ assert.equal(estimateReason({...estimateFields, quote: estimateQuote,
   stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia asks about atorvastatin 40 mg daily", "with diabetes asks about the study"),
   stem_vi: eligibleEstimate.stem_vi.replace("hỏi về atorvastatin 40 mg mỗi ngày", "hỏi về nghiên cứu")}),
   "trial-exclusion", "the lesson's eligibility applies even if the case leaves out the eligibility citation");
+const criteriaEstimate = {...eligibleEstimate,
+  stem_en: "A 72-year-old community-dwelling woman asks about atorvastatin 40 mg daily, noting that the trial excluded any patient with diabetes or dementia. " +
+    eligibleEstimate.stem_en.split(". ").at(-1),
+  stem_vi: "Một phụ nữ 72 tuổi sống trong cộng đồng hỏi về atorvastatin 40 mg mỗi ngày. Những bệnh nhân mắc đái tháo đường hay sa sút trí tuệ bị loại trừ khỏi nghiên cứu. " +
+    eligibleEstimate.stem_vi.split(". ").at(-1)};
+assert.equal(estimateReason(criteriaEstimate), "", "a trial exclusion is not a patient diagnosis");
+assert.equal(estimateReason({...criteriaEstimate,
+  stem_en: criteriaEstimate.stem_en.replace("with diabetes or dementia.", "with diabetes or dementia, but she has diabetes.")}),
+  "trial-exclusion", "trial criteria do not mask a diagnosis in the same sentence");
 assert.equal(CaseQuiz.nearDuplicateCase(eligibleEstimate, reportedRate, dec07Ground), false, "HR and incidence are distinct");
 for (const [lang, key, distractor] of [
   ["en", "10.9/1000 PY", "15.5/1000 PY"],
