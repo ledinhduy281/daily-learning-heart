@@ -225,7 +225,7 @@ class EvidenceWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", next(step for step in steps if "pipeline.validate_lesson" in step.get("run", "")))
         for asset in ("index.html", "icon.svg", "manifest.json", "clinical_distractors.js", "case_quiz.js",
                       "clinical_mcq.js", "device_profile.js", "sync_config.js", "cloud_sync.js",
-                      "search_ranking.js", "evidence_feed.js", "offline.js", "usage_ping.js"):
+                      "search_ranking.js", "evidence_feed.js", "offline.js", "usage_ping.js", "usage_events.js"):
             (self.root / asset).touch()
         data = self.root / "data"
         evidence = data / "pipeline"
@@ -285,6 +285,7 @@ class EvidenceWorkflowTests(unittest.TestCase):
         result = self.bash(assets)
         self.assertEqual(result.returncode, 0, result.stderr)
         evidence_staged = self.root / "site" / "data" / "pipeline" / "briefing.json"
+        self.assertTrue((self.root / "site" / "usage_events.js").is_file())
         self.assertEqual(evidence_staged.read_bytes(), (evidence / "briefing.json").read_bytes())
         assert_blocked()
         write(second, bad, prior, rollout, legacy)

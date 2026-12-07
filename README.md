@@ -24,7 +24,9 @@ No account is required: progress is stored in a device profile in both modes. Th
 
 ## Anonymous usage measurement
 
-On the official GitHub Pages app, the browser sends a random usage ID and the current Vietnam calendar date to Supabase at most once successfully per day. This is on by default; turn on **Opt out of anonymous usage measurement** in the device profile to stop future pings. The usage ID is separate from profile, chat and sync/recovery IDs. The request does not include account details, patient information or content and does not run in local previews. Supabase uses a public publishable key and accepts the ping without granting access to stored usage data. Usage reporting counts browsers, not people.
+On the official GitHub Pages app, the browser sends a random usage ID and the current Vietnam calendar date to Supabase at most once successfully per day. It also sends counts of interactions such as opening lessons, using the quiz or chat, or changing language and theme. These events never contain chat messages, search terms, patient information or profile/sync identifiers. Turn on **Opt out of anonymous behavior and usage measurement** in the device profile to stop future pings and events. Reporting counts browsers, not people.
+
+Votes and reports you choose to submit are separate from usage measurement and still send when opted out. The team can see the lesson, report category and submitted text, so do not enter any patient information. Usage collection and hosted feedback are disabled in local previews; the Python server keeps its existing feedback API.
 
 ## Apps Script deployment
 
