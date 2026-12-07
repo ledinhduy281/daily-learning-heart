@@ -543,6 +543,17 @@ assert.equal(estimateReason(criteriaEstimate), "", "a trial exclusion is not a p
 assert.equal(estimateReason({...criteriaEstimate,
   stem_en: criteriaEstimate.stem_en.replace("with diabetes or dementia.", "with diabetes or dementia, but she has diabetes.")}),
   "trial-exclusion", "trial criteria do not mask a diagnosis in the same sentence");
+for (const negated of ["without diabetes", "with no diabetes or history of dementia", "with no diabetes or a history of dementia"]) {
+  assert.equal(estimateReason({...eligibleEstimate,
+    stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia", negated)}), "", negated);
+}
+assert.equal(estimateReason({...eligibleEstimate,
+  stem_en: eligibleEstimate.stem_en.replace("community-dwelling woman", "community-dwelling non-diabetic woman")}), "",
+  "a hyphenated negative adjective is not a diagnosis");
+for (const mixed of ["with no dementia but she has diabetes", "not known to have diabetes", "with possible diabetes", "with no known diabetes"]) {
+  assert.equal(estimateReason({...eligibleEstimate,
+    stem_en: eligibleEstimate.stem_en.replace("without cardiovascular disease, diabetes, or dementia", mixed)}), "trial-exclusion", mixed);
+}
 assert.equal(CaseQuiz.nearDuplicateCase(eligibleEstimate, reportedRate, dec07Ground), false, "HR and incidence are distinct");
 for (const [lang, key, distractor] of [
   ["en", "10.9/1000 PY", "15.5/1000 PY"],

@@ -1105,11 +1105,12 @@ const CaseQuiz = (() => {
     ['(?:chronic kidney disease|ckd)', '(?:benh|suy) than man(?: tinh)?|ckd'],
     ['(?:atrial fibrillation|af)', 'rung nhi'],
   ];
-  const exclusionList = (terms, join) => terms + '(?: (?:' + join + ' )?' + terms + ')*';
+  const exclusionList = (terms, join) => terms + '(?: (?:(?:' + join + ') )?' + terms + ')*';
   const SOURCE_EXCLUSIONS = wholeWords('(?:with no (?:history of )?|without (?:a history of )?|excluded (?:patients |participants )?(?:with )?)(' +
     exclusionList('(?:' + EXCLUSION_TERMS.map(([en]) => en).join('|') + ')', 'and|or') + ')', 'g');
   const PATIENT_EXCLUSION = {
     en: {negation: 'with no(?: history of)?|without(?: a history of)?|no(?: history of)?|(?:does not|doesn t) have|(?:has|had) neither',
+      negativeHistory: '(?:(?:a )?history of )?',
       join: 'and|or|nor', positive: 'with(?: (?:a )?history of)?|(?:has|had|have)(?: (?:a )?history of)?|history of|diagnosed with|(?:living|lives) with',
       modifier: '(?:(?:well|poorly) controlled|controlled|uncontrolled|known|newly diagnosed|long standing|longstanding|mild|moderate|severe|advanced|possible|suspected)',
       trial: '(?:the )?(?:trial|study) (?:excluded|did not enroll) (?:any patient|patients|people|adults|participants|anyone) with(?: (?:a )?history of)? ',
@@ -1117,8 +1118,9 @@ const CaseQuiz = (() => {
       passiveEnd: ' (?:was|were) (?:excluded|ineligible)(?: from (?:the )?(?:trial|study))?',
       own: /^(?:he|she|they|the patient)\b/},
     vi: {negation: 'khong(?: co(?: tien su(?: mac)?)?| mac| bi)?|chua(?: co| tung)?(?: mac| bi)?',
+      negativeHistory: '(?:tien su(?: mac)? )?',
       join: 'va|hay|hoac|lan', positive: 'co(?: tien su(?: mac)?)?|mac|bi|da tung (?:mac|bi)',
-      modifier: '(?:benh|nghi ngo|co the|moi duoc chan doan)',
+      modifier: '(?:nghi ngo|co the|moi duoc chan doan)',
       trial: '(?:thu nghiem|nghien cuu) (?:loai tru|khong tuyen) (?:(?:nhung|cac) )?(?:nguoi|benh nhan|nguoi tham gia) (?:co(?: tien su(?: mac)?)?|mac|bi) ',
       passive: '(?:nhung|cac) (?:nguoi|benh nhan|nguoi tham gia) (?:co(?: tien su(?: mac)?)?|mac|bi) ',
       passiveEnd: ' (?:bi loai tru|khong duoc tuyen|khong du dieu kien)(?: khoi (?:thu nghiem|nghien cuu))?',
@@ -1150,18 +1152,21 @@ const CaseQuiz = (() => {
     }
     if (!exclusions.length) return '';
     for (const [i, lang] of ['en', 'vi'].entries()) {
-      const {negation, join, positive, modifier, trial, passive, passiveEnd, own} = PATIENT_EXCLUSION[lang];
-      const terms = '(?:' + modifier + ' ){0,3}(?:' + EXCLUSION_TERMS.map(pair => pair[i]).join('|') + ')';
+      const {negation, negativeHistory, join, positive, modifier, trial, passive, passiveEnd, own} = PATIENT_EXCLUSION[lang];
+      const conditions = '(?:' + EXCLUSION_TERMS.map(pair => pair[i]).join('|') + ')';
+      const terms = '(?:' + modifier + ' ){0,3}' + conditions;
       const list = exclusionList(terms, join);
       const criteria = wholeWords(trial + list + '|' + passive + list + passiveEnd, 'g');
-      const negativeList = wholeWords('(?:' + negation + ') ' + list, 'g');
+      const negativeList = wholeWords('(?:' + negation + ') ' + exclusionList(negativeHistory + conditions, join), 'g');
+      const uncertain = wholeWords('(?:' + negation + ') ' + negativeHistory + '(?:' + modifier + ' ){1,3}(' + conditions + ')', 'g');
       const present = wholeWords('(?:' + positive + ') (' + list + ')', 'g');
       const stem = projectionClauses(item['stem_' + lang], lang).map(clause => clause.replace(criteria, ' ').trim());
       const adjective = lang === 'en' && exclusions.some(([term]) => wholeWords(term).test('diabetic')) &&
-        stem.some(clause => wholeWords('diabetic (?:patient|man|woman|adult)').test(clause));
+        stem.some(clause => wholeWords('diabetic (?:patient|man|woman|adult)')
+          .test(clause.replace(wholeWords('non diabetic|not diabetic', 'g'), ' ')));
       if (adjective || stem.some(clause => {
         if (!namesPatient(clause, lang) && !own.test(clause)) return false;
-        const affirmed = [...clause.replace(negativeList, ' ').matchAll(present)].map(match => match[2]);
+        const affirmed = [...clause.matchAll(uncertain), ...clause.replace(negativeList, ' ').matchAll(present)].map(match => match[2]);
         return exclusions.some(pair => affirmed.some(list => wholeWords(pair[i]).test(list)));
       })) return 'trial-exclusion';
     }
