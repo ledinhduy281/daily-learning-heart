@@ -2454,6 +2454,10 @@
       pointer-events: auto;
     }
 
+    #cloudConsentNotice[hidden] {
+      display: none;
+    }
+
     .modal-dialog-supa {
       background-color: var(--color-canvas);
       border: 1px solid var(--color-hairline-strong);
@@ -4509,7 +4513,7 @@
     </div>
   </div>
 
-  <div class="modal-backdrop-supa" id="cloudConsentNotice" role="dialog" aria-modal="true" aria-labelledby="cloudConsentTitle" aria-describedby="cloudConsentText" inert>
+  <div class="modal-backdrop-supa" id="cloudConsentNotice" role="dialog" aria-modal="true" aria-labelledby="cloudConsentTitle" aria-describedby="cloudConsentText" hidden inert>
     <div class="modal-dialog-supa">
       <div class="modal-head"><h2 id="cloudConsentTitle" class="modal-head-title">Sao lưu giữa các thiết bị?</h2></div>
       <div class="modal-body">
@@ -5551,6 +5555,7 @@
       if (cloudSync) Dom.profileDeviceId.value = cloudSync.userId;
       const notice = document.getElementById("cloudConsentNotice");
       const needsConsent = !!cloudSync?.enabled && cloudSync.consent === null;
+      notice.hidden = !needsConsent;
       notice.classList.toggle("active", needsConsent);
       notice.inert = !needsConsent;
       document.getElementById("cloudSyncEnabled").checked = cloudSync?.consent === "allowed";
