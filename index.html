@@ -1492,67 +1492,13 @@
       gap: 6px;
     }
 
-    .btn-feedback-icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      min-width: 36px;
-      height: 34px;
-      padding: 0 9px;
-      border-radius: var(--rounded-sm);
-      border: 1px solid var(--color-hairline);
-      background-color: var(--color-canvas);
-      color: var(--color-ink-mute);
-      cursor: pointer;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      transition: all 0.15s ease;
-    }
-
-    .btn-feedback-icon:hover {
-      border-color: var(--color-hairline-strong);
-      color: var(--color-ink);
-      background-color: var(--color-canvas-soft);
-    }
-
-    .btn-feedback-icon.active-like {
-      border-color: var(--color-primary);
-      background-color: var(--color-success-surface, #ecfdf5);
-      color: var(--color-success-ink, #065f46);
-    }
-    .btn-feedback-icon.active-like i {
-      color: var(--color-primary-deep);
-    }
-
-    .btn-feedback-icon.active-dislike {
-      border-color: #f59e0b;
-      background-color: var(--color-warning-surface, #fffbeb);
-      color: var(--color-warning-ink, #92400e);
-    }
-    .btn-feedback-icon.active-dislike i {
-      color: var(--color-warning-ink, #d97706);
-    }
-
-    .btn-feedback-icon.active-report {
-      border-color: var(--color-danger-border);
-      background-color: var(--color-danger-soft);
-      color: var(--color-danger-ink, #991b1b);
-    }
-    .btn-feedback-icon.active-report i {
-      color: var(--color-danger);
-    }
-
     .fb-count {
       font-size: 11px;
       font-weight: 500;
+      font-family: var(--font-mono);
     }
 
     .bottom-feedback-prompt {
-      background-color: var(--color-canvas-soft);
-      border: 1px solid var(--color-hairline);
-      border-radius: var(--rounded-md);
-      padding: 16px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1570,11 +1516,6 @@
       font-size: 14px;
       font-weight: 500;
       color: var(--color-ink);
-    }
-
-    .bottom-feedback-sub {
-      font-size: 12px;
-      color: var(--color-ink-mute);
     }
 
     /* ==========================================================================
@@ -2614,49 +2555,15 @@
       }
     }
 
-    .report-reason-btn {
-      padding: 10px 12px;
-      font-size: 13px;
-      font-weight: 500;
+    .report-reasons-grid .btn {
+      justify-content: flex-start;
       text-align: left;
-      border-radius: var(--rounded-sm);
-      border: 1px solid var(--color-hairline);
-      background-color: var(--color-canvas);
-      color: var(--color-ink);
-      cursor: pointer;
-      font-family: inherit;
-      transition: all 0.15s ease;
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      line-height: 1.35;
+      white-space: normal;
     }
 
-    .report-reason-btn:hover {
-      background-color: var(--color-canvas-soft);
-      border-color: var(--color-hairline-strong);
-    }
-
-    .report-reason-btn.active {
-      border-color: var(--color-primary-deep);
-      background-color: var(--color-success-surface, #ecfdf5);
-      color: var(--color-success-ink, #065f46);
-    }
-
-    .supa-textarea {
-      width: 100%;
-      min-height: 100px;
-      border: 1px solid var(--color-hairline);
-      border-radius: var(--rounded-sm);
-      padding: 10px 12px;
-      font-size: 13px;
-      font-family: inherit;
-      color: var(--color-ink);
+    textarea.supa-text-input {
       resize: vertical;
-      outline: none;
-    }
-
-    .supa-textarea:focus {
-      border-color: var(--color-ink);
     }
 
     /* Toast */
@@ -2792,8 +2699,7 @@
       .summary-card-feature,
       .trial-box-card,
       .pearls-card-supa,
-      .sources-console-card,
-      .bottom-feedback-prompt {
+      .sources-console-card {
         padding: 14px;
       }
       .trials-grid-deck {
@@ -4330,15 +4236,15 @@
           <div class="article-header-tools">
             <!-- Synchronized Icon-Only Product Feedback Toolbar -->
             <div class="feedback-icon-bar" data-feedback-bar="header">
-              <button type="button" class="btn-feedback-icon" data-fb-type="like" title="Thích nội dung này" aria-label="Thích nội dung này">
+              <button type="button" class="btn btn-secondary-outline btn-icon-only btn-feedback-icon" data-fb-type="like" title="Thích nội dung này" aria-label="Thích nội dung này" aria-pressed="false">
                 <i class="fa-regular fa-thumbs-up"></i>
                 <span class="fb-count">0</span>
               </button>
-              <button type="button" class="btn-feedback-icon" data-fb-type="dislike" title="Không thích / Chưa hữu ích" aria-label="Không thích / Chưa hữu ích">
+              <button type="button" class="btn btn-secondary-outline btn-icon-only btn-feedback-icon" data-fb-type="dislike" title="Không thích / Chưa hữu ích" aria-label="Không thích / Chưa hữu ích" aria-pressed="false">
                 <i class="fa-regular fa-thumbs-down"></i>
                 <span class="fb-count">0</span>
               </button>
-              <button type="button" class="btn-feedback-icon" data-fb-type="report" title="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm" aria-label="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm">
+              <button type="button" class="btn btn-secondary-outline btn-icon-only btn-feedback-icon" data-fb-type="report" title="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm" aria-label="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm" aria-haspopup="dialog">
                 <i class="fa-regular fa-flag"></i>
                 <span class="fb-count">0</span>
               </button>
@@ -4451,24 +4357,24 @@
       </details>
 
       <!-- 5. PRODUCT FEEDBACK BAR (BOTTOM ARTICLE PROMPT) -->
-      <div class="bottom-feedback-prompt" id="bottomFeedbackPrompt">
+      <div class="sources-console-card bottom-feedback-prompt" id="bottomFeedbackPrompt">
         <div class="bottom-feedback-text">
           <div class="bottom-feedback-title" id="bottomFeedbackTitle">Đánh giá &amp; Góp ý Nhà làm sản phẩm</div>
-          <div class="bottom-feedback-sub" id="bottomFeedbackSub">
+          <div class="profile-note" id="bottomFeedbackSub">
             Phản hồi của bác sĩ giúp hiệu chỉnh độ chính xác khuyến cáo và trải nghiệm đọc hàng ngày.
           </div>
         </div>
 
         <div class="feedback-icon-bar" data-feedback-bar="bottom">
-          <button type="button" class="btn-feedback-icon" data-fb-type="like" title="Thích nội dung này" aria-label="Thích nội dung này">
+          <button type="button" class="btn btn-secondary-outline btn-icon-only btn-feedback-icon" data-fb-type="like" title="Thích nội dung này" aria-label="Thích nội dung này" aria-pressed="false">
             <i class="fa-regular fa-thumbs-up"></i>
             <span class="fb-count">0</span>
           </button>
-          <button type="button" class="btn-feedback-icon" data-fb-type="dislike" title="Không thích / Chưa hữu ích" aria-label="Không thích / Chưa hữu ích">
+          <button type="button" class="btn btn-secondary-outline btn-icon-only btn-feedback-icon" data-fb-type="dislike" title="Không thích / Chưa hữu ích" aria-label="Không thích / Chưa hữu ích" aria-pressed="false">
             <i class="fa-regular fa-thumbs-down"></i>
             <span class="fb-count">0</span>
           </button>
-          <button type="button" class="btn-feedback-icon" data-fb-type="report" title="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm" aria-label="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm">
+          <button type="button" class="btn btn-secondary-outline btn-icon-only btn-feedback-icon" data-fb-type="report" title="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm" aria-label="Báo cáo / Gửi góp ý tới Nhà làm sản phẩm" aria-haspopup="dialog">
             <i class="fa-regular fa-flag"></i>
             <span class="fb-count">0</span>
           </button>
@@ -4549,7 +4455,7 @@
        MODAL: PRODUCT FEEDBACK / REPORT
        ======================================================================== -->
   <div class="modal-backdrop-supa" id="feedbackReportModal" role="dialog" aria-modal="true" aria-labelledby="feedbackReportTitle">
-    <div class="modal-dialog-supa" style="max-width: 520px;">
+    <div class="modal-dialog-supa">
       <div class="modal-head">
         <div class="modal-head-title" id="feedbackReportTitle">
           <i class="fa-regular fa-flag" style="color: var(--color-danger);"></i>
@@ -4560,21 +4466,21 @@
 
       <div class="modal-body">
         <div class="form-field-group">
-          <label class="form-field-label" id="labelReportReasonPrompt">Chọn nhóm vấn đề hoặc đề xuất:</label>
-          <div class="report-reasons-grid" id="feedbackReasonGroup">
-            <button type="button" class="report-reason-btn active" data-reason="Sai lệch số liệu / Guideline">
+          <span class="form-field-label" id="labelReportReasonPrompt">Chọn nhóm vấn đề hoặc đề xuất:</span>
+          <div class="report-reasons-grid" id="feedbackReasonGroup" role="group" aria-labelledby="labelReportReasonPrompt">
+            <button type="button" class="btn btn-secondary-outline is-active" data-reason="Sai lệch số liệu / Guideline" aria-pressed="true">
               <i class="fa-solid fa-triangle-exclamation"></i>
               <span>Sai lệch số liệu / Guideline</span>
             </button>
-            <button type="button" class="report-reason-btn" data-reason="Thiếu phiên bản đối chiếu">
+            <button type="button" class="btn btn-secondary-outline" data-reason="Thiếu phiên bản đối chiếu" aria-pressed="false">
               <i class="fa-solid fa-code-compare"></i>
               <span>Thiếu phiên bản đối chiếu</span>
             </button>
-            <button type="button" class="report-reason-btn" data-reason="Lỗi hiển thị / Dịch thuật">
+            <button type="button" class="btn btn-secondary-outline" data-reason="Lỗi hiển thị / Dịch thuật" aria-pressed="false">
               <i class="fa-solid fa-language"></i>
               <span>Lỗi hiển thị / Dịch thuật</span>
             </button>
-            <button type="button" class="report-reason-btn" data-reason="Đề xuất cải tiến sản phẩm">
+            <button type="button" class="btn btn-secondary-outline" data-reason="Đề xuất cải tiến sản phẩm" aria-pressed="false">
               <i class="fa-regular fa-lightbulb"></i>
               <span>Đề xuất cải tiến sản phẩm</span>
             </button>
@@ -4586,7 +4492,7 @@
           <textarea
             id="feedbackReportComment"
             maxlength="2000" aria-describedby="feedbackPrivacyNote"
-            class="supa-textarea"
+            class="supa-text-input" rows="4"
             placeholder="Mô tả số liệu cần kiểm chứng, đề xuất bổ sung RCT hoặc góp ý trải nghiệm..."
           ></textarea>
           <p class="profile-note" id="feedbackPrivacyNote">Không nhập thông tin bệnh nhân.</p>
@@ -7276,19 +7182,21 @@
 
         if (likeBtn) {
           const isLike = st.user_reaction === "like";
-          likeBtn.classList.toggle("active-like", isLike);
+          likeBtn.classList.toggle("is-active", isLike);
+          likeBtn.setAttribute("aria-pressed", String(isLike));
           likeBtn.querySelector("i").className = isLike ? "fa-solid fa-thumbs-up" : "fa-regular fa-thumbs-up";
           likeBtn.querySelector(".fb-count").textContent = String(st.likes || 0);
         }
         if (dislikeBtn) {
           const isDislike = st.user_reaction === "dislike";
-          dislikeBtn.classList.toggle("active-dislike", isDislike);
+          dislikeBtn.classList.toggle("is-active", isDislike);
+          dislikeBtn.setAttribute("aria-pressed", String(isDislike));
           dislikeBtn.querySelector("i").className = isDislike ? "fa-solid fa-thumbs-down" : "fa-regular fa-thumbs-down";
           dislikeBtn.querySelector(".fb-count").textContent = String(st.dislikes || 0);
         }
         if (reportBtn) {
           const hasRep = (st.reports || 0) > 0 || st.user_reported;
-          reportBtn.classList.toggle("active-report", Boolean(hasRep));
+          reportBtn.classList.toggle("is-active", Boolean(hasRep));
           reportBtn.querySelector("i").className = hasRep ? "fa-solid fa-flag" : "fa-regular fa-flag";
           reportBtn.querySelector(".fb-count").textContent = String(st.reports || 0);
         }
@@ -7864,10 +7772,12 @@
 
       // Feedback Report Modal Events
       Dom.feedbackReasonGroup.addEventListener("click", (e) => {
-        const btn = e.target.closest(".report-reason-btn");
+        const btn = e.target.closest("button[data-reason]");
         if (!btn) return;
-        Dom.feedbackReasonGroup.querySelectorAll(".report-reason-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
+        Dom.feedbackReasonGroup.querySelectorAll("button[data-reason]").forEach(b => {
+          b.classList.toggle("is-active", b === btn);
+          b.setAttribute("aria-pressed", String(b === btn));
+        });
         App.selectedReportReason = btn.dataset.reason || "Đề xuất cải tiến sản phẩm";
       });
       Dom.btnCloseFeedbackModal.addEventListener("click", closeFeedbackReportModal);
