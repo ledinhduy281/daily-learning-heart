@@ -149,9 +149,41 @@ async function checkRefresh() {
   }
 }
 
+function checkVoteButtons() {
+  const bars = Array.from({length: 2}, () => Object.fromEntries(['like', 'dislike', 'report'].map(type => {
+    const icon = {}, count = {}, button = {
+      attributes: {}, classList: {toggle(key, value) { assert.equal(key, 'is-active'); this.active = value; }},
+      setAttribute(key, value) { this.attributes[key] = value; },
+      querySelector(selector) { return selector === 'i' ? icon : count; }
+    };
+    return [type, {button, icon, count}];
+  })));
+  const state = {likes: 1, dislikes: 1, reports: 1};
+  const render = vm.runInNewContext(`(${inline('renderFeedbackBars')})`, {
+    getFeedbackState: () => state,
+    document: {querySelectorAll: () => bars.map(bar => ({
+      querySelector: selector => bar[selector.match(/"([^"]+)"/)[1]].button
+    }))}
+  });
+  for (const selected of ['like', 'dislike', null]) {
+    state.user_reaction = selected;
+    render('briefing');
+    for (const bar of bars) {
+      for (const type of ['like', 'dislike']) {
+        assert.equal(bar[type].button.attributes['aria-pressed'], String(type === selected));
+        assert.equal(bar[type].button.classList.active, type === selected);
+      }
+      assert.equal(bar.report.button.classList.active, true);
+      assert.equal(bar.report.count.textContent, '1');
+    }
+  }
+}
+
 (async () => {
   await checkEmail();
   await checkQueuedEmail();
   await checkRefresh();
+  checkVoteButtons();
   console.log('Button feedback: bilingual email progress, network/body/queue timeout, retry, and refresh failure recovery: OK');
+  console.log('Lesson vote buttons synchronize active and pressed states: OK');
 })().catch(error => {console.error(error); process.exitCode = 1;});
