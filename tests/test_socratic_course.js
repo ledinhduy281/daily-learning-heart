@@ -446,8 +446,8 @@ const dualWrong = dualQuestion.options.find(o => o.key !== dualQuestion.correct_
 for (let attempt = 1; attempt <= 2; attempt++) {
   dualState = CaseQuiz.courseTurn(dualCourse, dualState, "answer", dualWrong, "en");
   const evidence = CaseQuiz.courseFollowUp(dualCourse, dualState, "en");
-  assert.ok(evidence.options.find(o => o.value === "0").text.includes(outcome));
-  assert.ok(evidence.options.find(o => o.value === "0").text.includes(regimen));
+  assert.ok(evidence.options.find(o => o.value === "0").text.includes(outcome.replace("5.9", "____")));
+  assert.ok(evidence.options.find(o => o.value === "0").text.includes(regimen.replace("70 years", "____ years")));
   dualState = CaseQuiz.courseTurn(dualCourse, dualState, "evidence", "0", "en");
   tutor.store[dualKey] = {course: dualState};
   tutor.renderCourse(dualSource, dualCourse, dualPanel, false);
