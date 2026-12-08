@@ -73,6 +73,8 @@ while (unlocked.stage === "practice") {
 assert.ok(review, "practice interleaves a spaced check without announcing it");
 const reviewedSkill = bank.items[review.index].skill;
 assert.equal(answer(review, false).skills[reviewedSkill].level, review.skills[reviewedSkill].level - 1);
+const recoveredReview = turn(answer(answer(review, false)), "next");
+assert.equal(bank.items[recoveredReview.index].skill, reviewedSkill, "a missed review is revisited even after a helped retry");
 assert.equal(unlocked.stage, "final");
 assert.ok(unlocked.skills.every(s => s.level === 4), "two hard correct checks establish independent performance");
 let failed = advance(unlocked, false);
@@ -248,6 +250,11 @@ const data = {window: {}};
 vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), data);
 const bundle = data.window.EBM_BRIEFINGS_DATA;
 const today = bundle.briefings.find(b => b.id === "ebm-2026-11-26-p1-focused");
+const pci = ClinicalQuiz.sourceCourse(bundle.briefings.find(b => b.id === "ebm-2026-12-08-p3-focused"));
+const pciEstimate = pci.items.find(q => q.options[0].en === "0.72");
+assert.ok(pciEstimate, "the PCI estimate is independently tested");
+assert.doesNotMatch(JSON.stringify(pci.items[0].coaching), /\b0\.72\b/,
+  "pre-grade evidence and challenges must not disclose a later theory answer");
 for (const source of [...bundle.briefings, ...Object.values(bundle.focused_lessons)]) {
   const questions = ClinicalQuiz.sourceCourse(source)?.items || [];
   for (const item of questions) {
@@ -314,14 +321,27 @@ assert.doesNotMatch(markup(), /Bản đồ kỹ năng|Mục tiêu 4\/5|Chưa bi�
 assert.doesNotMatch(nodes.socraticSubText.textContent, /bản đồ kỹ năng/);
 const badChoice = localQuestion().options.find(o => o.key !== localQuestion().correct_key).key;
 tutor.courseAction("answer", badChoice);
-assert.match(markup(), /Chưa đúng\. Thử lại:/);
+assert.match(markup(), /Giải thích lựa chọn/);
+assert.equal(localState().attempts, 0, "choosing an answer does not grade it");
+assert.doesNotMatch(markup(), /Chưa đúng|Đáp án:/);
+assert.doesNotMatch(markup(), /\b130\b/, "the correct blank is masked in evidence options");
+App.currentLang = "en";
+tutor = buildTutor();
+tutor.onLanguageChanged();
+assert.match(markup(), /Support your choice/, "an unfinished evidence choice survives reload and language switch");
+tutor.courseAction("evidence", "0");
+assert.match(markup(), /Not quite\. Check one detail/);
+assert.ok(markup().includes(escape(localQuestion().options.find(o => o.key === badChoice).text)));
+App.currentLang = "vi";
+tutor.onLanguageChanged();
+assert.match(markup(), /Chưa đúng\. Xem lại một chi tiết/);
 assert.match(markup(), /Đã làm <strong>0\/3<\/strong> câu/, "a pending retry does not complete the question");
 assert.doesNotMatch(markup(), /<blockquote>|pubmed\.ncbi/);
 App.currentLang = "en";
 tutor.onLanguageChanged();
-assert.match(markup(), /Not quite\. Try again:/);
+assert.match(markup(), /Not quite\. Check one detail/);
 assert.match(markup(), /Answered <strong>0\/3<\/strong>/);
-tutor.courseAction("answer", badChoice);
+tutor.courseAction("probe", "1");
 assert.match(markup(), /Incorrect after two attempts/);
 assert.match(markup(), /Answered <strong>1\/3<\/strong>/);
 assert.doesNotMatch(markup(), /Skill map|Target: 4\/5|Unaware/);
@@ -329,23 +349,54 @@ assert.doesNotMatch(nodes.socraticSubText.textContent, /track your skills/);
 assert.ok(markup().includes(`<blockquote>“${escape(local.items[0].quote)}”</blockquote>`));
 assert.ok(markup().includes(today.primary_source.source_url));
 tutor.courseAction("next");
-for (let i = 1; i < local.items.length; i++) {
+assert.match(markup(), /Try a different angle/);
+assert.doesNotMatch(markup(), /<blockquote>/);
+assert.equal(localState().index, 0);
+tutor.courseAction("transfer", "0");
+assert.match(markup(), /Correct\./);
+assert.match(markup(), /Answered <strong>1\/3<\/strong>/, "a transfer attempt is not a second completed question");
+tutor.courseAction("next");
+const submitLocal = () => {
   tutor.courseAction("answer", localQuestion().correct_key);
+  tutor.courseAction("evidence", "0");
+};
+for (let i = 1; i < local.items.length; i++) {
+  submitLocal();
   tutor.courseAction("next");
 }
 assert.equal(localState().skills[0].level, 3);
 assert.match(markup(), /Spaced review/);
-tutor.courseAction("answer", localQuestion().correct_key);
+submitLocal();
 assert.match(markup(), /Answered <strong>3\/3<\/strong>/, "repeating a question does not increase the count");
 tutor.courseAction("next");
 assert.equal(localState().stage, "final");
 assert.match(markup(), /Question 1\/3/);
 for (const _ of local.items) {
-  tutor.courseAction("answer", localQuestion().correct_key);
+  submitLocal();
   tutor.courseAction("next");
 }
 assert.equal(localState().stage, "mastered");
 assert.equal(localState().skills[0].level, 3, "spaced repeats and final checks never confer independent mastery");
+const compactTurn = (state, action, value) => CaseQuiz.courseTurn(local, state, action, value, "en");
+const quickStart = CaseQuiz.startCourse(local);
+const quickCorrect = CaseQuiz.courseQuestion(local, quickStart, "en").correct_key;
+const pendingProof = compactTurn(quickStart, "answer", quickCorrect);
+assert.deepEqual(compactTurn(pendingProof, "next"), pendingProof, "cannot bypass the justification");
+const unsubstantiated = compactTurn(pendingProof, "evidence", "1");
+assert.equal(unsubstantiated.followUp, "probe");
+assert.equal(unsubstantiated.used.length, 0, "a correct answer with wrong evidence is not credited");
+const challenge = compactTurn(pendingProof, "evidence", "0");
+assert.equal(challenge.followUp, "challenge");
+assert.equal(challenge.used.length, 0);
+assert.ok(local.items[0].coaching.challenge);
+const changed = compactTurn(challenge, "defend", "change");
+assert.equal(changed.followUp, undefined);
+assert.equal(compactTurn(compactTurn(changed, "answer", quickCorrect), "evidence", "0").result, "correct");
+const defended = compactTurn(compactTurn(challenge, "defend", "keep"), "evidence", "0");
+assert.equal(defended.result, "correct");
+assert.equal(defended.used.length, 1);
+assert.equal(compactTurn({...quickStart, attempts: 1}, "answer", quickCorrect).followUp, "evidence",
+  "a legacy in-progress retry can still be resumed");
 const dualSource = {...lesson, id: "dual-citation-demo"};
 const cases = payload.items.filter(q => q.type === "case").slice(0, 3);
 const {quote: outcome, ...dualFields} = cases[0];
@@ -362,6 +413,10 @@ const dualQuestion = CaseQuiz.courseQuestion(dualCourse, dualState, "en");
 const dualWrong = dualQuestion.options.find(o => o.key !== dualQuestion.correct_key).key;
 for (let attempt = 1; attempt <= 2; attempt++) {
   dualState = CaseQuiz.courseTurn(dualCourse, dualState, "answer", dualWrong, "en");
+  const evidence = CaseQuiz.courseFollowUp(dualCourse, dualState, "en");
+  assert.ok(evidence.options.find(o => o.value === "0").text.includes(outcome));
+  assert.ok(evidence.options.find(o => o.value === "0").text.includes(regimen));
+  dualState = CaseQuiz.courseTurn(dualCourse, dualState, "evidence", "0", "en");
   tutor.store[dualKey] = {course: dualState};
   tutor.renderCourse(dualSource, dualCourse, dualPanel, false);
   assert.match(dualPanel.innerHTML, new RegExp(`Answered <strong>${attempt - 1}/6</strong>`));
@@ -381,6 +436,7 @@ let creditState = CaseQuiz.startCourse(creditCourse);
 for (const _ of creditCourse.items) {
   const answer = CaseQuiz.courseQuestion(creditCourse, creditState, "en").correct_key;
   creditState = CaseQuiz.courseTurn(creditCourse, creditState, "answer", answer, "en");
+  creditState = CaseQuiz.courseTurn(creditCourse, creditState, "evidence", "0", "en");
   creditState = CaseQuiz.courseTurn(creditCourse, creditState, "next", undefined, "en");
 }
 assert.deepEqual(creditState.skills[dualItem.skill].checks.map(c => [c.index, c.evidence]), [[0, outcome], [2, regimen]],

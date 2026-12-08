@@ -9480,7 +9480,7 @@
         const previous = this.store[key]?.course;
         const state = CaseQuiz.courseTurn(course, previous, action, value, lang);
         if (action === "restart" || !previous) globalThis.dlhUsageEvents?.record("quiz_start",{lesson:b});
-        if (action === "answer" && previous && !previous.result && (state.result || state.attempts > previous.attempts)) {
+        if (["answer","evidence","probe"].includes(action) && previous && !previous.result && (state.result || state.attempts > previous.attempts)) {
           globalThis.dlhUsageEvents?.record("quiz_answer",{lesson:b,value:Number(state.result === "correct")});
         }
         if (["mastered","final_review","exhausted"].includes(state.stage) && previous?.stage !== state.stage) {
@@ -9489,7 +9489,7 @@
         this.store[key] = {course: state};
         this.saveStore();
         this.renderUI();
-        if (action === "next" || action === "answer" || action === "tell") {
+        if (["next","answer","tell","evidence","probe","defend","transfer"].includes(action)) {
           document.querySelector("#socraticCourse [data-course-heading]")?.focus();
         }
       },
@@ -10014,6 +10014,25 @@
           return;
         }
 
+        const followUp = CaseQuiz.courseFollowUp(course, state, lang);
+        if (followUp) {
+          panel.innerHTML = `${progress}
+            <div class="socratic-transcript-card socratic-question-card">
+              <h2 tabindex="-1" data-course-heading>${escapeHtml(followUp.title)}</h2>
+              <p>${escapeHtml(followUp.prompt)}</p>
+              ${followUp.result ? `<div role="status">${followUp.result === "correct" ? t("Đúng.", "Correct.") :
+                t("Chưa đúng. Cụm từ trong nguồn:", "Not quite. The source phrase is:") + " " +
+                  escapeHtml(followUp.options.find(option => option.value === "0").text)}</div>` : ""}
+            </div>
+            ${followUp.result ? `<div class="socratic-course-actions">${button("next", t("Tiếp tục", "Continue"))}</div>` :
+              `<div class="socratic-choices-grid">${followUp.options.map((option, i) => `
+                <button type="button" class="socratic-choice-btn" data-course-action="${option.action}" data-value="${option.value}">
+                  <span class="socratic-choice-badge">${"ABCD"[i]}</span>
+                  <span class="socratic-choice-text">${escapeHtml(option.text)}</span>
+                </button>`).join("")}</div>`}${map}${finalReview}`;
+          return;
+        }
+
         const q = CaseQuiz.courseQuestion(course, state, lang);
         const assessment = stage !== "practice";
         const position = stage === "final" ? state.final.length + Number(!state.result) : state.index + 1;
@@ -10034,7 +10053,9 @@
             ${state.result ? "" : `<p>${escapeHtml(item[`stem_${lang}`])}</p>`}
             <div role="status">${result}</div>
           </div>
-          ${state.result ? `<div class="socratic-course-actions">${button("next", t("Tiếp tục", "Continue"))}</div>` : ""}
+          ${state.result ? `<div class="socratic-course-actions">${button("next",
+            !assessment && state.result === "wrong" && item.coaching?.context ?
+              t("Thử lại từ góc khác", "Try a different angle") : t("Tiếp tục", "Continue"))}</div>` : ""}
           ${state.result ? "" : `<div class="socratic-choices-grid">${q.options.map(o => `
             <button type="button" class="socratic-choice-btn" data-course-action="answer" data-value="${o.key}">
               <span class="socratic-choice-badge">${o.key}</span><span class="socratic-choice-text">${escapeHtml(o.text)}</span>
