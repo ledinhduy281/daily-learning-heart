@@ -105,12 +105,63 @@ const ClinicalQuiz = (() => {
     return cases.validateCaseSet(primary, set, QUESTIONS_PER_SET - rows.length, rows);
   }
 
+  const bilingualQuote = quote => ({en: quote, vi: quote});
+  const escapedPattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  function evidenceChoices(excerpts, cited, display = value => value) {
+    const correct = cited.map(display).join(' / ');
+    const others = [...new Set([...(cited.length > 1 ? cited.map(display) : []),
+      ...excerpts.filter(quote => !cited.includes(quote)).map(display)])].filter(quote => quote !== correct).slice(0, 2);
+    if (others.length) return [correct, ...others].map(bilingualQuote);
+    return [
+      {en: 'Check the finding and its context in the exact source wording.', vi: 'Đối chiếu kết quả và bối cảnh với lời văn nguyên gốc.'},
+      {en: 'Choose what sounds plausible without checking the source.', vi: 'Chọn điều nghe có vẻ hợp lý mà không đối chiếu nguồn.'},
+    ];
+  }
+
+  function caseEvidence(item, excerpts, display) {
+    const cited = cases.citedExcerpts(item);
+    const evidence = evidenceChoices(excerpts, cited, display);
+    const key = item.options['ABCD'.indexOf(item.answer)].en.replace(/^both\s+/i, '');
+    const phrase = normalized(key);
+    const direct = quote => /[a-z]/.test(phrase) && (` ${normalized(quote)} `).includes(` ${phrase} `);
+    const evidenceKeys = evidence.flatMap((option, i) =>
+      i === 0 || cited.some(quote => display(quote) === option.en && direct(quote)) ? [String(i)] : []);
+    return {evidence, evidenceKeys};
+  }
+
+  function theoryCoaching(row, blank, excerpts, display) {
+    const {quote, answer, start} = row;
+    const context = text => display(text).trim().split(/\s+/).slice(0, 12).join(' ');
+    const words = Array.from(quote);
+    const prefix = words.slice(0, start).join('').trim().split(/\s+/).slice(-6).join(' ');
+    const suffix = words.slice(start + Array.from(answer).length).join('').trim().split(/\s+/).slice(0, 6).join(' ');
+    const relevant = display([prefix, '____', suffix].filter(Boolean).join(' '));
+    const otherContexts = [...new Set(excerpts.filter(text => text !== quote).map(context))].slice(0, 2);
+    const contrasts = otherContexts.filter(text => text && !relevant.includes(text) && !text.includes(relevant));
+    const unrelated = {en: 'A different outcome or population, not named here.', vi: 'Một kết cục hoặc nhóm đối tượng khác, không được nêu ở đây.'};
+    const options = [bilingualQuote(relevant), ...(contrasts.length ? contrasts.map(bilingualQuote) : [unrelated])];
+    const hasWord = text => /\p{L}{2,}/u.test(text);
+    const continuation = [suffix, prefix].map(display).find(hasWord);
+    const otherPhrases = contrasts.map(text => text.split(/\s+/).slice(-6).join(' '))
+      .filter(text => hasWord(text) && text !== continuation && !relevant.includes(text));
+    const transfer = continuation ?
+      [bilingualQuote(continuation), ...(otherPhrases.length ? otherPhrases.map(bilingualQuote) : [unrelated])] : null;
+    return {evidence: evidenceChoices(excerpts, [quote], text => text === quote ? display(blank) : display(text)),
+      context: options, transfer, ...(contrasts.length ? {challenge: contrasts[0]} : {})};
+  }
+
   function sourceCourse(primary) {
     if (primary?.quiz_mode !== 'source_excerpt' || primary.lesson_format !== 'single_source') return null;
     const ground = cases.grounding(primary);
     const rows = sourceTheoryRows(primary, ground);
     const pack = validatePlayableCaseSet(primary, primary.generated_quiz, rows);
-    const theory = rows.map(({pmid, source_url, quote, start, answer, distractors, kind}) => {
+    const answers = rows.map(row => row.answer).sort((a, b) => b.length - a.length).map(answer =>
+      /^\d/.test(answer) ? '(?<!\\d[.,])' + escapedPattern(answer) + '(?![.,]\\d)' : escapedPattern(answer));
+    const mask = answers.length && new RegExp('(?<![\\p{L}\\p{N}])(?:' + answers.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
+    const display = text => mask ? text.replace(mask, '____') : text;
+    const theory = rows.map(row => {
+      const {pmid, source_url, quote, start, answer, distractors, kind} = row;
       const chars = Array.from(quote);
       const blank = chars.slice(0, start).join('') + ' ____ ' + chars.slice(start + Array.from(answer).length).join('');
       return {type: 'theory', ...(source_url ? {source_url} : {pmid}), quote, answer: 'A', ai_generated: false, tier: 'medium', phase: 'practice', skill: 0,
@@ -121,6 +172,7 @@ const ClinicalQuiz = (() => {
         hint_vi: 'Chỗ trống mô tả kết quả nào? Loại phương án vừa chọn rồi đối chiếu lại cụm từ ngay cạnh chỗ trống.',
         hint_en: 'What result is the blank describing? Set aside your last choice and recheck the words immediately around the blank.',
         options: [answer, ...distractors].map(n => ({vi: n, en: n})),
+        coaching: theoryCoaching(row, blank, ground.excerpts, display),
         ...(kind === 'wording' ? {
           stem_vi: `Cụm từ nào hoàn thành câu trích nguyên văn? “${blank}”`,
           stem_en: `Which wording completes the verbatim excerpt? “${blank}”`,
@@ -131,6 +183,7 @@ const ClinicalQuiz = (() => {
         } : {})};
     });
     const applications = (pack?.items || []).map(item => ({...item, tier: 'hard', phase: 'practice', skill: theory.length ? 1 : 0,
+      coaching: caseEvidence(item, ground.excerpts, display),
       hint_vi: 'Bệnh nhân có đặc điểm nào quyết định việc áp dụng kết quả? Đối chiếu với nhóm đối tượng và kết quả trong câu hỏi.',
       hint_en: 'Which patient feature determines whether the finding applies? Compare it with the population and outcome in the question.'}));
     const items = Array.from({length: Math.max(theory.length, applications.length)}, (_, i) => [theory[i], applications[i]]).flat().filter(Boolean);

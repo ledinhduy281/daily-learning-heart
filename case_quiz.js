@@ -1501,6 +1501,47 @@ const CaseQuiz = (() => {
     return item ? question(item, lang, 0, variant, '', item.tier, '', [], course.guidelineCitation) : null;
   }
 
+  function courseFollowUp(course, state, lang) {
+    const item = course.items[state?.index];
+    const coaching = item?.coaching;
+    if (!coaching || !state.followUp) return null;
+    const vi = lang === 'vi';
+    const t = (v, e) => vi ? v : e;
+    const selected = () => courseQuestion(course, state, lang).options.find(option => option.key === state.choice)?.text;
+    const answer = () => item.options[KEYS.indexOf(item.answer)][lang];
+    const choose = (title, prompt, choices, action) => {
+      const offset = (state.index + (state.history?.length || 0) + state.attempts) % choices.length;
+      return {title, prompt, options: choices.map((_, i) => {
+        const value = (i + offset) % choices.length;
+        return {action, value: String(value), text: choices[value][lang]};
+      })};
+    };
+    if (state.followUp === 'evidence') {
+      return choose(t('Giải thích lựa chọn', 'Support your choice'),
+        t(`Bạn chọn “${selected()}”. Trích đoạn hoặc cách đối chiếu nào giúp kiểm tra lựa chọn này?`,
+          `You chose “${selected()}”. Which excerpt or reason lets you check that choice?`), coaching.evidence, 'evidence');
+    }
+    if (state.followUp === 'probe') {
+      const earlier = courseQuestion(course, state, lang).options.find(option => option.key === state.missedChoice)?.text;
+      return choose(t('Chưa đúng. Xem lại một chi tiết', 'Not quite. Check one detail'),
+        t(`Để kiểm tra “${earlier}”, hãy xác định đúng cụm từ bao quanh chỗ trống. Cụm nào cần đối chiếu?`,
+          `To check “${earlier}”, locate the words around the blank. Which source phrase do you need to check?`), coaching.context, 'probe');
+    }
+    if (state.followUp === 'challenge') {
+      return {title: t('Thử bảo vệ lựa chọn', 'Defend your choice'),
+        prompt: t(`Bạn chọn “${selected()}”. Nếu dùng trích đoạn “${coaching.challenge}” để đối chiếu, bạn giữ hay đổi lựa chọn?`,
+          `You chose “${selected()}”. If someone pointed to “${coaching.challenge}” as evidence, would you keep or change your answer?`),
+        options: [{action: 'defend', value: 'keep', text: t('Giữ và chọn bằng chứng', 'Keep and cite evidence')},
+          {action: 'defend', value: 'change', text: t('Xem lại lựa chọn', 'Reconsider my answer')}]};
+    }
+    if (state.followUp === 'transfer') {
+      return {...choose(t('Kiểm tra lại từ góc khác', 'Try a different angle'),
+        t(`Trong nguồn, cụm từ nào đi liền với “${answer()}”?`, `In the source, which words appear next to “${answer()}”?`),
+        coaching.transfer, 'transfer'), result: state.transferResult};
+    }
+    return null;
+  }
+
   function spacedRecall(state, index) {
     if (!(index in state.revealed)) return true;
     const since = Math.max(state.revealed[index], state.history.lastIndexOf(index) + 1);
@@ -1546,7 +1587,7 @@ const CaseQuiz = (() => {
     let candidates = practice.filter(q => !state.used.includes(q.i));
     const practiceCount = state.used.filter(i => course.items[i].phase === 'practice').length;
     const spaced = practiceCount % 3 === 2;
-    const focus = Number.isInteger(state.focus) ? state.focus : revisit;
+    const focus = revisit ?? (Number.isInteger(state.focus) ? state.focus : null);
     const reviews = spaced ? candidates.filter(q => {
       const s = state.skills[q.skill];
       return s.last >= 0 && s.last < state.used.length - 2 && s.level > 0;
@@ -1578,7 +1619,14 @@ const CaseQuiz = (() => {
     if (!item) return state;
     const final = state.stage === 'final', count = course.items.length;
     if (action === 'next' && state.result) {
+      if (!final && state.result === 'wrong' && item.coaching?.transfer &&
+          !state.transferResult && state.followUp !== 'transfer') {
+        state.followUp = 'transfer';
+        return state;
+      }
+      if (state.followUp === 'transfer' && !state.transferResult) return state;
       Object.assign(state, {attempts: 0, result: ''});
+      for (const field of ['followUp', 'choice', 'missedChoice', 'challenged', 'transferResult']) delete state[field];
       if (final && state.final.length === count) {
         state.final = state.final.filter(a => !a.correct);
         Object.assign(state, {index: -1, stage: state.final.length ? 'final_review' : 'mastered', finalFailed: Boolean(state.final.length)});
@@ -1594,10 +1642,47 @@ const CaseQuiz = (() => {
       } else Object.assign(state, {stage: 'exhausted', index: -1});
       return state;
     }
-    if (state.result || action !== 'answer' || !KEYS.includes(value)) return state;
-    const correct = courseQuestion(course, state, lang).correct_key === value;
+    const acceptFollowUp = () => courseFollowUp(course, state, lang)?.options.some(option => option.action === action && option.value === value);
+    if (state.followUp === 'transfer') {
+      if (!state.transferResult && acceptFollowUp()) state.transferResult = value === '0' ? 'correct' : 'wrong';
+      return state;
+    }
+    if (state.result) return state;
+    const coaching = item.coaching;
+    let correct, choice = value;
+    if (coaching && state.followUp === 'evidence' && acceptFollowUp()) {
+      choice = state.choice;
+      correct = (coaching.evidenceKeys ?? ['0']).includes(value) && courseQuestion(course, state, lang).correct_key === choice;
+      if (!final && correct && !state.attempts && !state.review && !state.challenged &&
+          coaching.challenge && state.index % 3 === 0) {
+        state.challenged = true;
+        state.followUp = 'challenge';
+        return state;
+      }
+    } else if (coaching && state.followUp === 'challenge' && acceptFollowUp()) {
+      if (value === 'keep') state.followUp = 'evidence';
+      else { delete state.followUp; delete state.choice; }
+      return state;
+    } else if (coaching && state.followUp === 'probe' && acceptFollowUp()) {
+      if (value === '0') {
+        delete state.followUp;
+        return state;
+      }
+      correct = false;
+    } else if (!state.followUp && action === 'answer' && KEYS.includes(value)) {
+      if (coaching) {
+        state.choice = value;
+        state.followUp = 'evidence';
+        return state;
+      }
+      correct = courseQuestion(course, state, lang).correct_key === value;
+    } else return state;
+    delete state.followUp;
+    delete state.choice;
     if (!final && !correct && !state.attempts) {
       state.attempts = 1;
+      state.missedChoice = choice;
+      if (coaching?.context) state.followUp = 'probe';
       return state;
     }
     if (final) state.final.push({index: state.index, correct: correct && spacedRecall(state, state.index)});
@@ -1649,6 +1734,7 @@ const CaseQuiz = (() => {
     const skill = state.skills[item.skill];
     if (action === 'next' && state.result) {
       const result = state.result;
+      const failedReview = state.stage === 'practice' && state.review && state.attempts > 0;
       Object.assign(state, {attempts: 0, result: '', review: false});
       if (state.stage === 'diagnostic' && course.items[state.index + 1]?.phase === 'diagnostic') {
         state.index++;
@@ -1666,7 +1752,7 @@ const CaseQuiz = (() => {
         for (const i of state.remediation) state.skills[i].level = 3;
         Object.assign(state, {stage: 'final_review', index: -1, final: missed, finalFailed: true});
       } else {
-        nextPractice(course, state, result === 'wrong' || result === 'told' ? item.skill : null);
+        nextPractice(course, state, failedReview || result === 'wrong' || result === 'told' ? item.skill : null);
       }
       return state;
     }
@@ -1706,7 +1792,7 @@ const CaseQuiz = (() => {
   }
 
   return {grounding, clean, rejectReason, courseItemReason, unsupportedNumbers, unsupportedStemNumbers, doses, unsupportedDoses, unsupportedClaims, unsupportedCaseEffects, reportedDistractors, validItem, validateSet, validateCourse,
-    question, subskill, startCourse, courseQuestion, courseTurn, AI_NOTE, LIMITS, TIERS, COURSE_VERSION, PRACTICE_PER_SKILL, hasMixedTypes,
+    question, subskill, startCourse, courseQuestion, courseFollowUp, courseTurn, AI_NOTE, LIMITS, TIERS, COURSE_VERSION, PRACTICE_PER_SKILL, hasMixedTypes,
     citedExcerpts, nearDuplicateCase, validateCaseSet, CASE_SET_VERSION, CASES_PER_SET, MAX_CASE_EXCERPTS};
 })();
 if (typeof module !== 'undefined') module.exports = CaseQuiz;
