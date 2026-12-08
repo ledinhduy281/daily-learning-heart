@@ -10019,6 +10019,7 @@
           panel.innerHTML = `${progress}
             <div class="socratic-transcript-card socratic-question-card">
               <h2 tabindex="-1" data-course-heading>${escapeHtml(followUp.title)}</h2>
+              ${followUp.question ? `<p>${escapeHtml(followUp.question)}</p>` : ""}
               <p>${escapeHtml(followUp.prompt)}</p>
               ${followUp.result ? `<div role="status">${followUp.result === "correct" ? t("Đúng.", "Correct.") :
                 t("Chưa đúng. Cụm từ trong nguồn:", "Not quite. The source phrase is:") + " " +

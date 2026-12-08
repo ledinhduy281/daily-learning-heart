@@ -57,6 +57,8 @@ for (const lang of ["vi", "en"]) {
   const wrong = q.options.find(o => q.option_ids[o.key] === "1").key;
   let state = act(act(start, "answer", wrong), "evidence", "0");
   assert.equal(state.followUp, "probe");
+  assert.equal(follow(state).question, caseItem["stem_" + lang]);
+  assert.deepEqual(follow(state).options.map(o => ({key: o.value, text: o.text})), q.options);
   assert.ok(follow(state).prompt.includes(caseItem.coaching.probe_by_distractor.B[lang]));
   assert.equal(state.used.length, 0);
   state = act(act(state, "answer", wrong), "evidence", "0");

@@ -1619,6 +1619,7 @@ const CaseQuiz = (() => {
       const earlier = current.options.find(option => option.key === state.missedChoice)?.text;
       const probe = coaching.probe_by_distractor?.[KEYS[Number(current.option_ids[state.missedChoice])]];
       if (probe) return {title: t('Chưa đúng. Xem lại một chi tiết', 'Not quite. Check one detail'),
+        question: item['stem_' + lang],
         prompt: t(`Bạn vừa chọn “${earlier}”. ${probe.vi}`, `You chose “${earlier}”. ${probe.en}`),
         options: current.options.map(option => ({action: 'answer', value: option.key, text: option.text}))};
       return choose(t('Chưa đúng. Xem lại một chi tiết', 'Not quite. Check one detail'),
