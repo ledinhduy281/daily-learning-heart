@@ -260,6 +260,8 @@ for (const lang of ["vi", "en"]) {
   const key = CaseQuiz.courseQuestion(postPci, start, lang).correct_key;
   const pending = CaseQuiz.courseTurn(postPci, start, "answer", key, lang);
   const evidence = CaseQuiz.courseFollowUp(postPci, pending, lang).options;
+  const visible = evidence.map(option => option.text).join(" ");
+  assert.doesNotMatch(visible, /\b14-day\b|\b0\.21\b/, "the case evidence does not expose pending theory answers");
   const landmark = evidence.find(o => o.text.includes("landmark analysis") && !o.text.includes("intracranial hemorrhage"));
   assert.ok(landmark, "the clinically sufficient excerpt is available on its own");
   assert.equal(CaseQuiz.courseTurn(postPci, pending, "evidence", landmark.value, lang).result, "correct");

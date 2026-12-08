@@ -180,7 +180,7 @@ const ClinicalQuiz = (() => {
         } : {})};
     });
     const applications = (pack?.items || []).map(item => ({...item, tier: 'hard', phase: 'practice', skill: theory.length ? 1 : 0,
-      coaching: caseEvidence(item, ground.excerpts, text => text),
+      coaching: caseEvidence(item, ground.excerpts, display),
       hint_vi: 'Bệnh nhân có đặc điểm nào quyết định việc áp dụng kết quả? Đối chiếu với nhóm đối tượng và kết quả trong câu hỏi.',
       hint_en: 'Which patient feature determines whether the finding applies? Compare it with the population and outcome in the question.'}));
     const items = Array.from({length: Math.max(theory.length, applications.length)}, (_, i) => [theory[i], applications[i]]).flat().filter(Boolean);
