@@ -1177,6 +1177,39 @@ const CaseQuiz = (() => {
     return '';
   }
 
+  const STEM_FACTS = [
+    ['(?:stable )?coronary (?:artery |heart )?disease|cad', 'benh (?:dong )?mach vanh|cad'],
+    ['stable coronary (?:artery |heart )?disease|stable cad', 'benh (?:dong )?mach vanh on dinh|cad on dinh'],
+  ].map(pair => pair.map(pattern => wholeWords(pattern)));
+  const STEM_DECISION = {
+    en: {
+      decided: wholeWords('(?<!not |never )decid(?:ed|es) to (?:use|perform|choose)'),
+      considering: wholeWords('(?<!not |never )(?:consider(?:s|ing) (?:using|performing|whether to use|whether to perform)|weigh(?:s|ing) (?:the use of|whether to use))'),
+    },
+    vi: {
+      decided: wholeWords('(?<!khong |chua |chua tung )(?:da )?quyet dinh (?:su dung|dung|thuc hien|chon)'),
+      considering: wholeWords('(?<!khong |chua |khong dang )can nhac (?:su dung|dung|thuc hien|chon|giua)'),
+    },
+  };
+  const RELATIVE_RISK = wholeWords('relative risks?|rr');
+  const WRONG_RR_VI = wholeWords('ty le rui ro|ti le rui ro');
+
+  function bilingualCaseReason(item) {
+    const en = claimText(item.stem_en).en, vi = claimText(item.stem_vi).vi;
+    if (STEM_FACTS.some(([english, vietnamese]) => english.test(en) !== vietnamese.test(vi))) return 'stem-parity';
+    const state = (text, lang) => {
+      const {decided, considering} = STEM_DECISION[lang];
+      const hasDecision = decided.test(text), hasConsideration = considering.test(text);
+      return hasDecision === hasConsideration ? '' : hasDecision ? 'decided' : 'considering';
+    };
+    const english = state(en, 'en'), vietnamese = state(vi, 'vi');
+    if (english && vietnamese && english !== vietnamese) return 'stem-parity';
+    if ([{en: item.stem_en, vi: item.stem_vi}, {en: item.explanation_en, vi: item.explanation_vi}, ...item.options]
+      .some(field => RELATIVE_RISK.test(claimText(field.en).en) &&
+        WRONG_RR_VI.test(claimText(field.vi).vi))) return 'rr-translation';
+    return '';
+  }
+
   function rejectReason(item, ground) {
     if (!item || typeof item !== 'object' || !['theory', 'case'].includes(item.type)) return 'shape';
     if (ground.source_url) {
@@ -1211,7 +1244,9 @@ const CaseQuiz = (() => {
     if (!reportedDistractors(item).next().done) return 'ambiguous';
     if (unsupportedStemNumbers(item).length) return 'stem-numbers';
     if (hasSecondaryAnswer(item)) return 'citation-order';
-    return ground.source_url ? guidelineCaseReason(item) : trialPopulationReason(item, ground);
+    return (ground.source_url ? guidelineCaseReason(item) : trialPopulationReason(item, ground)) ||
+      (repeatsTheoryEstimate(item, ground.theoryRows, ground.source_url) ? 'duplicate' : '') ||
+      bilingualCaseReason(item);
   }
 
   function unsupportedDoses(item) {
@@ -1308,11 +1343,35 @@ const CaseQuiz = (() => {
     });
   }
 
-  function validateCaseSet(lesson, set, expectedCount = CASES_PER_SET) {
+  const theoryFigures = text => [...text.matchAll(/(?<![\p{L}\p{N}.,])\d+(?:,\d{3})*(?:[.,]\d+)?%?(?![\p{L}\p{N}]|[.,]\d)/gu)]
+    .map(([value]) => Number(value.replace(/,(?=\d{3}(?:[,%.]|$))/g, '').replace(',', '.').replace('%', '')) + (value.endsWith('%') ? '%' : ''));
+
+  function repeatsTheoryEstimate(item, rows, sourceUrl) {
+    if (!rows?.length) return false;
+    const cited = citedExcerpts(item);
+    const key = item.options[KEYS.indexOf(item.answer)].en.trim();
+    const bare = key.match(/^(?:[<≥]\s*)?(\d+(?:[.,]\d+)?)\s*(?:mm\s*Hg)?$/i)?.[1];
+    const figures = theoryFigures(key);
+    if (!figures.length) return false;
+    const estimates = effectFigures(key, false);
+    const asksForNumber = wholeWords('how (?:much|many)|what (?:was|is) the (?:reported |pooled )?(?:estimate|relative risk|hazard ratio|odds ratio|rate|percentage|value|number)')
+      .test(questionText(item, 'en'));
+    const numericChoices = item.options.filter(option => theoryFigures(option.en).length).length > 1;
+    return rows.some(row => {
+      if (row.kind === 'wording' || !cited.includes(row.quote)) return false;
+      if (sourceUrl && bare === row.answer) return true;
+      const [answer] = theoryFigures(row.answer);
+      return (bare || asksForNumber || numericChoices || estimates.some(estimate => estimate.endsWith(' ' + answer))) &&
+        answer !== undefined && figures.includes(answer) &&
+        theoryFigures(row.quote).filter(value => value === answer).length === 1;
+    });
+  }
+
+  function validateCaseSet(lesson, set, expectedCount = CASES_PER_SET, theoryRows) {
     if (lesson?.quiz_mode !== 'source_excerpt' || set?.version !== CASE_SET_VERSION ||
         !Number.isInteger(expectedCount) || expectedCount < CASES_PER_SET || expectedCount > 6 ||
         typeof set.set_id !== 'string' || !set.set_id.trim() || !Array.isArray(set.items) || set.items.length !== expectedCount) return null;
-    const ground = grounding(lesson);
+    const ground = {...grounding(lesson), theoryRows};
     const seen = {vi: new Set(), en: new Set()};
     const items = [];
     for (const item of set.items) {

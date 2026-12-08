@@ -30,6 +30,9 @@ const requestBody = options => {
   assert.ok(body.messages.some(m => /reply with a single JSON object\./i.test(m.content)));
   return body;
 };
+const withTheoryBlank = (row, answer, distractors) => ({
+  ...row, answer, distractors, start: Array.from(row.quote.slice(0, row.quote.indexOf(answer))).length,
+});
 
 function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
   const calls = [];
@@ -523,7 +526,9 @@ const quiet = () => {};
   vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), afData);
   const afTheory = Object.values(afData.window.EBM_BRIEFINGS_DATA.focused_lessons)
     .find(b => b.primary_source.pmid === afPmid);
-  const afLesson = {...lesson, primary_source: {...lesson.primary_source, pmid: afPmid}, quiz_items: afTheory.quiz_items,
+  const afLesson = {...lesson, primary_source: {...lesson.primary_source, pmid: afPmid},
+    quiz_items: afTheory.quiz_items.map(row =>
+      row.answer === "0.21" ? withTheoryBlank(row, "0.64", ["0.60", "0.62", "0.66"]) : row),
     quiz_source_texts: {[afPmid]: [afQuote, ...afTheory.quiz_source_texts[afPmid]]}};
   publishLessons([afLesson]);
   const afCases = ["Considering the cited analysis", "When discussing trial evidence", "During a clinical review"].map((intro, i) => ({
@@ -870,8 +875,8 @@ const quiet = () => {};
   }
   console.log("Groq daily limit: switch both stages once, record pack provenance, and preserve completed packs if both models cap out: OK");
   const thirdModel = "qwen/qwen3.8-27b";
-  const generationHeadroom = 7000;
   const primaryWithHeaders = fakeGroq([], 480), third = fakeGroq([], 490);
+  const generationHeadroom = () => primaryWithHeaders.calls[0].estimated + 500;
   const quotaCalls = [], quotaLogs = [];
   assert.equal(await main({root, env: rerunEnv, date, log: m => quotaLogs.push(m),
     wait: async () => assert.fail("known daily shortages and daily 429s should switch without waiting"),
@@ -891,7 +896,7 @@ const quiet = () => {};
         "x-ratelimit-remaining-tokens": "8000", "x-ratelimit-reset-tokens": "1ms",
         "x-ratelimit-remaining-requests": primaryWithHeaders.calls.length === 2 ? "1" : "41",
         "x-ratelimit-reset-requests": "23h59m",
-        "x-ratelimit-remaining-tokens-day": String([4500, generationHeadroom, 1000][primaryWithHeaders.calls.length - 1]),
+        "x-ratelimit-remaining-tokens-day": String([4500, generationHeadroom(), 1000][primaryWithHeaders.calls.length - 1]),
         "x-ratelimit-reset-tokens-day": "23h",
         "x-ratelimit-remaining-requests-minute": "5", "x-ratelimit-reset-requests-minute": "57s",
       })};
@@ -899,7 +904,7 @@ const quiet = () => {};
   }), 3);
   assert.deepEqual(quotaCalls, [primaryModel, primaryModel, primaryModel, fallbackModel, thirdModel, thirdModel, thirdModel, thirdModel]);
   assert.deepEqual(primaryWithHeaders.calls.map(call => call.mode), ["generate", "solve", "generate"]);
-  assert.ok(primaryWithHeaders.calls[2].estimated < generationHeadroom, "daily balance covers the generation request alone");
+  assert.ok(primaryWithHeaders.calls[2].estimated < generationHeadroom(), "daily balance covers the generation request alone");
   assert.deepEqual(Array.from(read()[id], set => set.model), [primaryModel, thirdModel, thirdModel]);
   assert.match(quotaLogs.join("\n"), /Groq re-solve skipped for openai\/gpt-oss-120b: known daily quota cannot cover the request/);
   const loggedQuota = quotaLogs.find(m => m.includes("rate limits:") && m.includes(primaryModel));
@@ -1117,7 +1122,9 @@ const quiet = () => {};
   ]);
   assert.ok(shapeLogs.every(m => !m.includes(hiddenStem) && !m.includes(hiddenKey)));
   console.log("December 3 malformed reply: 35-item array logged without content; a fruitless first repair starts a fresh draft: OK");
-  const dec05 = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-05-p10-focused");
+  const dec05Published = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-05-p10-focused");
+  const dec05Blanks = [["140", ["130", "145", "150"]], ["133.2", ["131.2", "135.2", "137.2"]], ["3.8", ["3.4", "4.2", "4.6"]]];
+  const dec05 = {...dec05Published, quiz_items: dec05Published.quiz_items.map((row, i) => withTheoryBlank(row, ...dec05Blanks[i]))};
   const dec05Cases = require("./fixtures/dec05_reported_distractors.json");
   const dec05Ground = CaseQuiz.grounding(dec05);
   const cited = kase => ({...kase, quote: dec05Ground.excerpts[kase.excerpt - 1]});
@@ -1327,6 +1334,24 @@ const quiet = () => {};
   assert.match(replayLogs.join("\n"), /case item 2: numbers/);
   assert.match(replayLogs.join("\n"), /case item 3: quote/);
   console.log("December 6 replay: rejects missing qualifiers, incorrect uncertainty and BP translations, theory duplication, and invalid citation labels: OK");
+  const dec08 = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-08-p3-focused");
+  const dec08Set = require("./fixtures/dec08_withdrawn_quiz_set.json");
+  publishLessons([dec08]);
+  let dec08Time = 0;
+  const dec08Logs = [];
+  assert.equal(await main({root, date: dec08.date, env, now: () => dec08Time, budgetMs: 1,
+    log: msg => dec08Logs.push(msg), fetchImpl: async (_, request) => {
+      const [system, user] = requestBody(request).messages.map(m => m.content);
+      assert.doesNotMatch(system, /^Independently answer/);
+      assert.match(system, /keep the same diagnoses, indications, qualifiers and decision state/);
+      assert.match(user, /THEORY BLANKS[^\n]+\{"excerpt":2,"answer":"0\.72"\}/);
+      dec08Time++;
+      return reply({questions: dec08Set.items.map(({quote, ...item}) => ({...item, excerpt: 2}))});
+    }}), 0);
+  assert.match(dec08Logs.join("\n"), /case item 1: duplicate/);
+  assert.match(dec08Logs.join("\n"), /case item 2: rr-translation/);
+  assert.match(dec08Logs.join("\n"), /case item 3: stem-parity/);
+  assert.equal(read()[dec08.id], undefined);
   for (const primary_source of [
     {...guideline.primary_source, kind: "expert_consensus"},
     {...guideline.primary_source, source_url: source_url.replace("https:", "http:")},

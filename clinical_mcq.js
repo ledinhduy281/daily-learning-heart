@@ -101,13 +101,15 @@ const ClinicalQuiz = (() => {
   }
 
   const clinicalCount = primary => QUESTIONS_PER_SET - sourceTheoryRows(primary).length;
-  const validatePlayableCaseSet = (primary, set) => cases.validateCaseSet(primary, set, clinicalCount(primary));
+  function validatePlayableCaseSet(primary, set, rows = sourceTheoryRows(primary)) {
+    return cases.validateCaseSet(primary, set, QUESTIONS_PER_SET - rows.length, rows);
+  }
 
   function sourceCourse(primary) {
     if (primary?.quiz_mode !== 'source_excerpt' || primary.lesson_format !== 'single_source') return null;
     const ground = cases.grounding(primary);
     const rows = sourceTheoryRows(primary, ground);
-    const pack = cases.validateCaseSet(primary, primary.generated_quiz, QUESTIONS_PER_SET - rows.length);
+    const pack = validatePlayableCaseSet(primary, primary.generated_quiz, rows);
     const theory = rows.map(({pmid, source_url, quote, start, answer, distractors, kind}) => {
       const chars = Array.from(quote);
       const blank = chars.slice(0, start).join('') + ' ____ ' + chars.slice(start + Array.from(answer).length).join('');

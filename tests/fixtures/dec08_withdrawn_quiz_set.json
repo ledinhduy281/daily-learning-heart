@@ -1,0 +1,94 @@
+{
+  "version": 3,
+  "set_id": "2026-12-08-cases-312b52a3c442",
+  "model": "openai/gpt-oss-120b",
+  "items": [
+    {
+      "type": "case",
+      "pmid": "42747372",
+      "quote": "ICI-guided PCI reduced target lesion failure (relative risk [RR]: 0.72; 95% CI: 0.61-0.85; I2 = 61%), cardiac mortality (RR: 0.73; 0.58-0.91; I2 = 5%), myocardial infarction (RR: 0.86; 0.75-0.97; I2 = 0%), target vessel revascularization (RR: 0.69; 95% CI: 0.57-0.83, I2 = 41%), stent thrombosis (RR: 0.55; 95% CI: 0.40-0.76; I2 = 0%), and all-cause mortality (RR: 0.82; 95% CI: 0.70-0.96; I2 = 0%) compared with angiography-guided PCI.",
+      "answer": "A",
+      "stem_vi": "Bà Lan, 68 tuổi, sống trong cộng đồng, được đưa đến phòng can thiệp mạch vành để thực hiện PCI cho bệnh động mạch vành ổn định. Bác sĩ quyết định sử dụng hướng dẫn bằng hình ảnh nội mạch so với hướng dẫn bằng chụp mạch truyền thống. Theo kết quả của nghiên cứu, việc dùng hướng dẫn bằng hình ảnh nội mạch sẽ ảnh hưởng như thế nào đến nguy cơ thất bại tổn thương đích?",
+      "stem_en": "Ms. Lan, a 68-year-old community-dwelling woman, is scheduled for PCI for stable coronary artery disease. The physician considers using intracoronary imaging guidance versus angiography guidance. According to the study, how does intracoronary imaging guidance affect the risk of target lesion failure?",
+      "explanation_vi": "Nghiên cứu meta‑phân tích cho thấy hướng dẫn bằng hình ảnh nội mạch giảm nguy cơ thất bại tổn thương đích (RR = 0.72) so với hướng dẫn bằng chụp mạch. Đây là kết quả trực tiếp được trích dẫn trong đoạn [2].",
+      "explanation_en": "The meta‑analysis reported that intracoronary imaging guidance reduces the risk of target lesion failure (RR = 0.72) compared with angiography guidance, as stated in excerpt [2].",
+      "options": [
+        {
+          "vi": "Giảm nguy cơ thất bại tổn thương đích với tỷ lệ rủi ro được báo cáo là 0.72",
+          "en": "Reduces risk of target lesion failure with a reported relative risk of 0.72"
+        },
+        {
+          "vi": "Tăng nguy cơ thất bại tổn thương đích với tỷ lệ rủi ro được báo cáo là 1.28",
+          "en": "Increases risk of target lesion failure with a reported relative risk of 1.28"
+        },
+        {
+          "vi": "Không có sự thay đổi đáng kể trong nguy cơ thất bại tổn thương đích",
+          "en": "No significant change in risk of target lesion failure"
+        },
+        {
+          "vi": "Giảm nguy cơ thất bại tổn thương đích, nhưng tỷ lệ rủi ro không được báo cáo",
+          "en": "Reduces risk of target lesion failure, but the relative risk is not reported"
+        }
+      ],
+      "ai_generated": true
+    },
+    {
+      "type": "case",
+      "pmid": "42747372",
+      "quote": "ICI-guided PCI reduced target lesion failure (relative risk [RR]: 0.72; 95% CI: 0.61-0.85; I2 = 61%), cardiac mortality (RR: 0.73; 0.58-0.91; I2 = 5%), myocardial infarction (RR: 0.86; 0.75-0.97; I2 = 0%), target vessel revascularization (RR: 0.69; 95% CI: 0.57-0.83, I2 = 41%), stent thrombosis (RR: 0.55; 95% CI: 0.40-0.76; I2 = 0%), and all-cause mortality (RR: 0.82; 95% CI: 0.70-0.96; I2 = 0%) compared with angiography-guided PCI.",
+      "answer": "A",
+      "stem_vi": "Ông Minh, 70 tuổi, nam, có tiền sử bệnh tim mạch, đang chuẩn bị thực hiện PCI. Bác sĩ muốn biết việc dùng hướng dẫn bằng hình ảnh nội mạch sẽ ảnh hưởng như thế nào đến tử vong tim so với hướng dẫn bằng chụp mạch?",
+      "stem_en": "Mr. Minh, a 70-year-old man with cardiovascular history, is about to undergo PCI. The physician wants to know how intracoronary imaging guidance impacts cardiac mortality compared with angiography guidance.",
+      "explanation_vi": "Đoạn [2] chỉ ra rằng hướng dẫn bằng hình ảnh nội mạch giảm tử vong tim (RR = 0.73) so với hướng dẫn bằng chụp mạch.",
+      "explanation_en": "Excerpt [2] indicates that intracoronary imaging guidance reduces cardiac mortality (RR = 0.73) compared with angiography guidance.",
+      "options": [
+        {
+          "vi": "Giảm tử vong tim với tỷ lệ rủi ro được báo cáo là 0.73",
+          "en": "Reduces cardiac mortality with a reported relative risk of 0.73"
+        },
+        {
+          "vi": "Tăng tử vong tim với tỷ lệ rủi ro được báo cáo là 1.37",
+          "en": "Increases cardiac mortality with a reported relative risk of 1.37"
+        },
+        {
+          "vi": "Không có sự khác biệt đáng kể về tử vong tim",
+          "en": "No significant difference in cardiac mortality"
+        },
+        {
+          "vi": "Giảm tử vong tim, nhưng không có tỷ lệ rủi ro được cung cấp",
+          "en": "Reduces cardiac mortality, but no relative risk is provided"
+        }
+      ],
+      "ai_generated": true
+    },
+    {
+      "type": "case",
+      "pmid": "42747372",
+      "quote": "ICI-guided PCI reduced target lesion failure (relative risk [RR]: 0.72; 95% CI: 0.61-0.85; I2 = 61%), cardiac mortality (RR: 0.73; 0.58-0.91; I2 = 5%), myocardial infarction (RR: 0.86; 0.75-0.97; I2 = 0%), target vessel revascularization (RR: 0.69; 95% CI: 0.57-0.83, I2 = 41%), stent thrombosis (RR: 0.55; 95% CI: 0.40-0.76; I2 = 0%), and all-cause mortality (RR: 0.82; 95% CI: 0.70-0.96; I2 = 0%) compared with angiography-guided PCI.",
+      "answer": "A",
+      "stem_vi": "Bệnh nhân bà Hồng, 66 tuổi, được chỉ định PCI cho bệnh động mạch vành. Bác sĩ cân nhắc giữa hướng dẫn bằng hình ảnh nội mạch và hướng dẫn bằng chụp mạch. Theo nghiên cứu, việc sử dụng hướng dẫn bằng hình ảnh nội mạch sẽ thay đổi nguy cơ huyết khối trong stent như thế nào?",
+      "stem_en": "Patient Ms. Hong, 66 years old, is indicated for PCI. The physician weighs intracoronary imaging guidance versus angiography guidance. According to the study, how does intracoronary imaging guidance alter the risk of stent thrombosis?",
+      "explanation_vi": "Theo đoạn [2], hướng dẫn bằng hình ảnh nội mạch giảm nguy cơ huyết khối trong stent (RR = 0.55) so với hướng dẫn bằng chụp mạch.",
+      "explanation_en": "As reported in excerpt [2], intracoronary imaging guidance reduces the risk of stent thrombosis (RR = 0.55) compared with angiography guidance.",
+      "options": [
+        {
+          "vi": "Giảm nguy cơ huyết khối trong stent với tỷ lệ rủi ro 0.55",
+          "en": "Reduces risk of stent thrombosis with a relative risk of 0.55"
+        },
+        {
+          "vi": "Tăng nguy cơ huyết khối trong stent với tỷ lệ rủi ro 1.82",
+          "en": "Increases risk of stent thrombosis with a relative risk of 1.82"
+        },
+        {
+          "vi": "Không có thay đổi đáng kể trong nguy cơ huyết khối trong stent",
+          "en": "No significant change in risk of stent thrombosis"
+        },
+        {
+          "vi": "Giảm nguy cơ huyết khối trong stent, nhưng không có tỷ lệ rủi ro được báo cáo",
+          "en": "Reduces risk of stent thrombosis, but the relative risk is not reported"
+        }
+      ],
+      "ai_generated": true
+    }
+  ]
+}
