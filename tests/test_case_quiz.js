@@ -12,6 +12,34 @@ const pmid = lesson.primary_source.pmid;
 const quote = lesson.quiz_source_texts[pmid].find(t => t.includes("hazard ratio"));
 const options = labels => labels.map(t => ({vi: t, en: t}));
 
+const dec08 = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-08-p3-focused");
+const dec08Set = require("./fixtures/dec08_withdrawn_quiz_set.json");
+const dec08Ground = CaseQuiz.grounding(dec08);
+const dec08Theory = quiz.sourceTheoryRows(dec08, dec08Ground);
+const [lesionFailure, cardiacDeath, stentThrombosis] = dec08Set.items;
+const fixRR = item => ({...item, options: item.options.map(o =>
+  ({...o, vi: o.vi.replace("tỷ lệ rủi ro", "nguy cơ tương đối")}))});
+const alignedLesionFailure = {...fixRR(lesionFailure),
+  stem_vi: lesionFailure.stem_vi.replace("quyết định sử dụng", "cân nhắc sử dụng")};
+const alignedStentThrombosis = {...fixRR(stentThrombosis),
+  stem_vi: stentThrombosis.stem_vi.replace(" cho bệnh động mạch vành", "")};
+const dec08Reason = (item, theoryRows = dec08Theory) =>
+  CaseQuiz.rejectReason(item, {...dec08Ground, excerpts: [item.quote], theoryRows});
+assert.equal(dec08Reason(alignedLesionFailure), "duplicate", "the exact theory estimate embedded in the key");
+assert.equal(dec08Reason(alignedLesionFailure, []), "", "the same clinical estimate is valid without the matching theory row");
+assert.equal(dec08Reason(alignedLesionFailure, dec08Theory.map(row => ({...row, quote: dec08Theory[0].quote}))), "",
+  "a matching number in a different theory excerpt does not reject");
+assert.equal(dec08Reason(fixRR(lesionFailure), []), "stem-parity", "considering and decided are not equivalent");
+assert.equal(dec08Reason(fixRR(stentThrombosis)), "stem-parity", "Vietnamese adds a CAD indication");
+assert.equal(dec08Reason({...alignedStentThrombosis,
+  stem_en: stentThrombosis.stem_en.replace("indicated for PCI", "indicated for PCI for coronary artery disease")}),
+  "stem-parity", "English adds a CAD indication");
+assert.equal(dec08Reason(cardiacDeath), "rr-translation");
+assert.equal(dec08Reason(fixRR(cardiacDeath)), "", "a different endpoint and estimate from the same excerpt are valid");
+assert.equal(dec08Reason(alignedStentThrombosis), "");
+assert.equal(quiz.validatePlayableCaseSet(dec08, dec08Set), null);
+assert.equal(quiz.sourceCourse({...dec08, generated_quiz: dec08Set}).items.length, 3);
+
 const consensus = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-04-p9-focused");
 const consensusGround = CaseQuiz.grounding(consensus);
 const withdrawnDec04 = require("./fixtures/dec04_published_quiz_sets.json");
