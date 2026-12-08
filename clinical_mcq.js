@@ -110,13 +110,24 @@ const ClinicalQuiz = (() => {
 
   function evidenceChoices(excerpts, cited, display = value => value) {
     const correct = cited.map(display).join(' / ');
-    const others = [...new Set([...excerpts.filter(quote => !cited.includes(quote)).map(display),
-      ...(cited.length > 1 ? cited.map(display) : [])])].filter(quote => quote !== correct).slice(0, 2);
+    const others = [...new Set([...(cited.length > 1 ? cited.map(display) : []),
+      ...excerpts.filter(quote => !cited.includes(quote)).map(display)])].filter(quote => quote !== correct).slice(0, 2);
     if (others.length) return [correct, ...others].map(bilingualQuote);
     return [
       {en: 'Check the finding and its context in the exact source wording.', vi: 'Đối chiếu kết quả và bối cảnh với lời văn nguyên gốc.'},
       {en: 'Choose what sounds plausible without checking the source.', vi: 'Chọn điều nghe có vẻ hợp lý mà không đối chiếu nguồn.'},
     ];
+  }
+
+  function caseEvidence(item, excerpts, display) {
+    const cited = cases.citedExcerpts(item);
+    const evidence = evidenceChoices(excerpts, cited, display);
+    const key = item.options['ABCD'.indexOf(item.answer)].en.replace(/^both\s+/i, '');
+    const phrase = normalized(key);
+    const direct = quote => /[a-z]/.test(phrase) && (` ${normalized(quote)} `).includes(` ${phrase} `);
+    const evidenceKeys = evidence.flatMap((option, i) =>
+      i === 0 || cited.some(quote => display(quote) === option.en && direct(quote)) ? [String(i)] : []);
+    return {evidence, evidenceKeys};
   }
 
   function theoryCoaching(row, blank, excerpts, display) {
@@ -169,7 +180,7 @@ const ClinicalQuiz = (() => {
         } : {})};
     });
     const applications = (pack?.items || []).map(item => ({...item, tier: 'hard', phase: 'practice', skill: theory.length ? 1 : 0,
-      coaching: {evidence: evidenceChoices(ground.excerpts, cases.citedExcerpts(item))},
+      coaching: caseEvidence(item, ground.excerpts, text => text),
       hint_vi: 'Bệnh nhân có đặc điểm nào quyết định việc áp dụng kết quả? Đối chiếu với nhóm đối tượng và kết quả trong câu hỏi.',
       hint_en: 'Which patient feature determines whether the finding applies? Compare it with the population and outcome in the question.'}));
     const items = Array.from({length: Math.max(theory.length, applications.length)}, (_, i) => [theory[i], applications[i]]).flat().filter(Boolean);

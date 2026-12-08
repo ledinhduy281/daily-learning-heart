@@ -249,6 +249,24 @@ for (const lang of ["vi", "en"]) {
 const data = {window: {}};
 vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), data);
 const bundle = data.window.EBM_BRIEFINGS_DATA;
+vm.runInNewContext(fs.readFileSync(require.resolve("../data/quiz_sets.js"), "utf8"), data);
+const pciLesson = bundle.briefings.find(b => b.id === "ebm-2026-11-29-p4-focused");
+const pciPack = data.window.EBM_QUIZ_SETS.sets[pciLesson.id].find(set => set.set_id.endsWith("256c2df0b3b6"));
+const postPci = ClinicalQuiz.sourceCourse({...pciLesson, generated_quiz: pciPack});
+const landmarkIndex = postPci.items.findIndex(q => q.quotes?.[0].includes("landmark analysis"));
+assert.ok(landmarkIndex >= 0);
+for (const lang of ["vi", "en"]) {
+  const start = {...CaseQuiz.startCourse(postPci), index: landmarkIndex};
+  const key = CaseQuiz.courseQuestion(postPci, start, lang).correct_key;
+  const pending = CaseQuiz.courseTurn(postPci, start, "answer", key, lang);
+  const evidence = CaseQuiz.courseFollowUp(postPci, pending, lang).options;
+  const landmark = evidence.find(o => o.text.includes("landmark analysis") && !o.text.includes("intracranial hemorrhage"));
+  assert.ok(landmark, "the clinically sufficient excerpt is available on its own");
+  assert.equal(CaseQuiz.courseTurn(postPci, pending, "evidence", landmark.value, lang).result, "correct");
+  const bleeding = evidence.find(o => o.text.includes("intracranial hemorrhage") && !o.text.includes("landmark analysis"));
+  assert.ok(bleeding, "the contextual excerpt does not independently support the answer");
+  assert.equal(CaseQuiz.courseTurn(postPci, pending, "evidence", bleeding.value, lang).attempts, 1);
+}
 const today = bundle.briefings.find(b => b.id === "ebm-2026-11-26-p1-focused");
 const pci = ClinicalQuiz.sourceCourse(bundle.briefings.find(b => b.id === "ebm-2026-12-08-p3-focused"));
 const pciEstimate = pci.items.find(q => q.options[0].en === "0.72");

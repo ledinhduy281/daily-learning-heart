@@ -1652,7 +1652,7 @@ const CaseQuiz = (() => {
     let correct, choice = value;
     if (coaching && state.followUp === 'evidence' && acceptFollowUp()) {
       choice = state.choice;
-      correct = value === '0' && courseQuestion(course, state, lang).correct_key === choice;
+      correct = (coaching.evidenceKeys ?? ['0']).includes(value) && courseQuestion(course, state, lang).correct_key === choice;
       if (!final && correct && !state.attempts && !state.review && !state.challenged &&
           coaching.challenge && state.index % 3 === 0) {
         state.challenged = true;
