@@ -156,7 +156,8 @@ const ClinicalQuiz = (() => {
     const ground = cases.grounding(primary);
     const rows = sourceTheoryRows(primary, ground);
     const pack = validatePlayableCaseSet(primary, primary.generated_quiz, rows);
-    const answers = rows.map(row => row.answer).sort((a, b) => b.length - a.length).map(escapedPattern);
+    const answers = rows.map(row => row.answer).sort((a, b) => b.length - a.length).map(answer =>
+      /^\d/.test(answer) ? '(?<!\\d[.,])' + escapedPattern(answer) + '(?![.,]\\d)' : escapedPattern(answer));
     const mask = answers.length && new RegExp('(?<![\\p{L}\\p{N}])(?:' + answers.join('|') + ')(?![\\p{L}\\p{N}])', 'giu');
     const display = text => mask ? text.replace(mask, '____') : text;
     const theory = rows.map(row => {
