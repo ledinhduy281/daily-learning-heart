@@ -121,13 +121,14 @@ const ClinicalQuiz = (() => {
 
   function caseEvidence(item, excerpts, display) {
     const cited = cases.citedExcerpts(item);
-    const evidence = evidenceChoices(excerpts, cited, display);
+    const selected = item.coaching?.evidence_refs.map(ref => cited[ref - 1]) ?? cited;
+    const evidence = evidenceChoices(excerpts, selected, display);
     const key = item.options['ABCD'.indexOf(item.answer)].en.replace(/^both\s+/i, '');
     const phrase = normalized(key);
     const direct = quote => /[a-z]/.test(phrase) && (` ${normalized(quote)} `).includes(` ${phrase} `);
     const evidenceKeys = evidence.flatMap((option, i) =>
       i === 0 || cited.some(quote => display(quote) === option.en && direct(quote)) ? [String(i)] : []);
-    return {evidence, evidenceKeys};
+    return {...item.coaching, evidence, evidenceKeys};
   }
 
   function theoryCoaching(row, blank, excerpts, display) {

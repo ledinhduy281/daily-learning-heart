@@ -10022,7 +10022,8 @@
               <p>${escapeHtml(followUp.prompt)}</p>
               ${followUp.result ? `<div role="status">${followUp.result === "correct" ? t("Đúng.", "Correct.") :
                 t("Chưa đúng. Cụm từ trong nguồn:", "Not quite. The source phrase is:") + " " +
-                  escapeHtml(followUp.options.find(option => option.value === "0").text)}</div>` : ""}
+                  escapeHtml(followUp.options.find(option => option.value === (followUp.keyValue ?? "0")).text)}
+                  ${followUp.explanation ? `<p>${escapeHtml(followUp.explanation)}</p>` : ""}</div>` : ""}
             </div>
             ${followUp.result ? `<div class="socratic-course-actions">${button("next", t("Tiếp tục", "Continue"))}</div>` :
               `<div class="socratic-choices-grid">${followUp.options.map((option, i) => `
@@ -10054,7 +10055,7 @@
             <div role="status">${result}</div>
           </div>
           ${state.result ? `<div class="socratic-course-actions">${button("next",
-            !assessment && state.result === "wrong" && item.coaching?.transfer ?
+            !assessment && state.result === "wrong" && (item.coaching?.transfer || item.coaching?.retest) ?
               t("Thử lại từ góc khác", "Try a different angle") : t("Tiếp tục", "Continue"))}</div>` : ""}
           ${state.result ? "" : `<div class="socratic-choices-grid">${q.options.map(o => `
             <button type="button" class="socratic-choice-btn" data-course-action="answer" data-value="${o.key}">
