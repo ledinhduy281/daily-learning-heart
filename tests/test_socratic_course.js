@@ -275,6 +275,18 @@ const pciEstimate = pci.items.find(q => q.options[0].en === "0.72");
 assert.ok(pciEstimate, "the PCI estimate is independently tested");
 assert.doesNotMatch(JSON.stringify(pci.items[0].coaching), /\b0\.72\b/,
   "pre-grade evidence and challenges must not disclose a later theory answer");
+const fragilityIndex = pci.items.findIndex(q => q.quote.endsWith("9 to 50."));
+assert.ok(fragilityIndex >= 0);
+const retestStart = {...CaseQuiz.startCourse(pci), index: fragilityIndex};
+const retestQuestion = CaseQuiz.courseQuestion(pci, retestStart, "en");
+const distractor = retestQuestion.options.find(o => o.key !== retestQuestion.correct_key).key;
+let fragilityRetest = CaseQuiz.courseTurn(pci, retestStart, "answer", distractor, "en");
+fragilityRetest = CaseQuiz.courseTurn(pci, fragilityRetest, "evidence", "0", "en");
+fragilityRetest = CaseQuiz.courseTurn(pci, fragilityRetest, "probe", "1", "en");
+fragilityRetest = CaseQuiz.courseTurn(pci, fragilityRetest, "next", undefined, "en");
+assert.equal(fragilityRetest.followUp, "transfer");
+const fragilityPhrase = CaseQuiz.courseFollowUp(pci, fragilityRetest, "en").options.find(o => o.value === "0").text;
+assert.match(fragilityPhrase, /ranging from 9 to/);
 for (const source of [...bundle.briefings, ...Object.values(bundle.focused_lessons)]) {
   const questions = ClinicalQuiz.sourceCourse(source)?.items || [];
   for (const item of questions) {

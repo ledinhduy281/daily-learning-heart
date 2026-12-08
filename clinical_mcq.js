@@ -141,10 +141,12 @@ const ClinicalQuiz = (() => {
     const contrasts = otherContexts.filter(text => text && !relevant.includes(text) && !text.includes(relevant));
     const unrelated = {en: 'A different outcome or population, not named here.', vi: 'Một kết cục hoặc nhóm đối tượng khác, không được nêu ở đây.'};
     const options = [bilingualQuote(relevant), ...(contrasts.length ? contrasts.map(bilingualQuote) : [unrelated])];
-    const continuation = display(suffix || prefix);
+    const hasWord = text => /\p{L}{2,}/u.test(text);
+    const continuation = [suffix, prefix].map(display).find(hasWord);
     const otherPhrases = contrasts.map(text => text.split(/\s+/).slice(-6).join(' '))
-      .filter(text => text !== continuation && !relevant.includes(text));
-    const transfer = [bilingualQuote(continuation), ...(otherPhrases.length ? otherPhrases.map(bilingualQuote) : [unrelated])];
+      .filter(text => hasWord(text) && text !== continuation && !relevant.includes(text));
+    const transfer = continuation ?
+      [bilingualQuote(continuation), ...(otherPhrases.length ? otherPhrases.map(bilingualQuote) : [unrelated])] : null;
     return {evidence: evidenceChoices(excerpts, [quote], text => text === quote ? display(blank) : display(text)),
       context: options, transfer, ...(contrasts.length ? {challenge: contrasts[0]} : {})};
   }

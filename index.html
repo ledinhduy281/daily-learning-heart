@@ -10054,7 +10054,7 @@
             <div role="status">${result}</div>
           </div>
           ${state.result ? `<div class="socratic-course-actions">${button("next",
-            !assessment && state.result === "wrong" && item.coaching?.context ?
+            !assessment && state.result === "wrong" && item.coaching?.transfer ?
               t("Thử lại từ góc khác", "Try a different angle") : t("Tiếp tục", "Continue"))}</div>` : ""}
           ${state.result ? "" : `<div class="socratic-choices-grid">${q.options.map(o => `
             <button type="button" class="socratic-choice-btn" data-course-action="answer" data-value="${o.key}">

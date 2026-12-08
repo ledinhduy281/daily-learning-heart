@@ -1619,7 +1619,7 @@ const CaseQuiz = (() => {
     if (!item) return state;
     const final = state.stage === 'final', count = course.items.length;
     if (action === 'next' && state.result) {
-      if (!final && state.result === 'wrong' && item.coaching?.context &&
+      if (!final && state.result === 'wrong' && item.coaching?.transfer &&
           !state.transferResult && state.followUp !== 'transfer') {
         state.followUp = 'transfer';
         return state;
