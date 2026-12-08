@@ -1210,7 +1210,7 @@ const CaseQuiz = (() => {
     return '';
   }
 
-  function rejectReason(item, ground) {
+  function caseItemReason(item, ground) {
     if (!item || typeof item !== 'object' || !['theory', 'case'].includes(item.type)) return 'shape';
     if (ground.source_url) {
       if (Object.hasOwn(item, 'pmid') || item.source_url !== ground.source_url) return 'source_url';
@@ -1249,6 +1249,108 @@ const CaseQuiz = (() => {
       bilingualCaseReason(item);
   }
 
+  const exactFields = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  const bilingualText = (value, limit) => exactFields(value, ['en', 'vi']) &&
+    CLAIM_LANGUAGES.every(lang => text(value[lang], limit)) &&
+    sameSet(new Set(numbers(value.en)), new Set(numbers(value.vi)));
+  const coachingQuestion = (value, lang) => value[lang].trim().endsWith('?') && !namesOptions(value[lang]);
+  const wording = (value, lang) => claimText(value)[lang];
+  const wordingContains = (value, phrase, lang) => (` ${wording(value, lang)} `).includes(` ${wording(phrase, lang)} `);
+  const STEM_ABBREVIATION = /(?:^|[^\p{L}])(?:e\.g|i\.e|vs|etc|et al|dr|mr|mrs|ms|bs|pgs|gs|ths|ts|vd|v\.d|v\.v|[\p{Lu}])\.$/iu;
+  function questionPrefix(value) {
+    const end = value.match(/\?(?:\s*\([^()]*\))?\s*$/)?.index;
+    if (end === undefined) return '';
+    let prefix = '';
+    for (const {0: mark, index} of value.slice(0, end).matchAll(/[.!?](?=\s)/g)) {
+      const before = value.slice(0, index + 1);
+      if (mark !== '.' || !STEM_ABBREVIATION.test(before)) prefix = before;
+    }
+    return prefix.trim();
+  }
+  const caseRetestStem = (item, prompt, lang) => `${questionPrefix(item['stem_' + lang])} ${prompt[lang]}`.trim();
+  const COACHING_TIME = {
+    en: /\b(before|after|at|within|over|for)\s+(\d+(?:[.,]\d+)?)\s*[-‑ ]?\s*(day|week|month|year)s?\b/gi,
+    vi: /\b(truoc|sau|tai|trong|qua|suot)\s+(\d+(?:[.,]\d+)?)\s*(ngay|tuan|thang|nam)\b/g,
+  };
+  const TIME_PARTS = {truoc: 'before', sau: 'after', tai: 'at', trong: 'within', qua: 'over', suot: 'for',
+    ngay: 'day', tuan: 'week', thang: 'month', nam: 'year'};
+  const timingClaims = (value, lang) => [...(lang === 'vi' ?
+    value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').toLowerCase() : value)
+    .matchAll(COACHING_TIME[lang])].map(([, relation, number, unit]) =>
+    [TIME_PARTS[relation.toLowerCase()] || relation.toLowerCase(), numbers(number)[0], TIME_PARTS[unit.toLowerCase()] || unit.toLowerCase()].join(' '));
+  const COACHING_ARMS = [
+    {en: wholeWords('placebo'), vi: wholeWords('gia duoc')},
+    {en: wholeWords('usual care|standard care'), vi: wholeWords('cham soc (?:thuong quy|tieu chuan)')},
+    ...PCI_GUIDANCE,
+  ];
+
+  function coachingReason(item, ground) {
+    const c = item.coaching;
+    if (!exactFields(c, ['evidence_refs', 'probe_by_distractor', 'retest', 'challenge'])) return 'coaching-shape';
+    const cited = citedExcerpts(item);
+    if (!Array.isArray(c.evidence_refs) || !c.evidence_refs.length || c.evidence_refs.length > cited.length ||
+        new Set(c.evidence_refs).size !== c.evidence_refs.length ||
+        !c.evidence_refs.every(ref => Number.isInteger(ref) && ref >= 1 && ref <= cited.length)) return 'coaching-refs';
+    const distractors = KEYS.filter(key => key !== item.answer);
+    const key = item.options[KEYS.indexOf(item.answer)];
+    const prefixes = Object.fromEntries(CLAIM_LANGUAGES.map(lang => [lang, questionPrefix(item['stem_' + lang])]));
+    const originalText = lang => [item['stem_' + lang], key[lang], item['explanation_' + lang]].join(' ');
+    const sharesContext = (value, lang) => {
+      const original = originalText(lang);
+      const originalWords = wording(original, lang);
+      const words = wording(value, lang);
+      return numbers(value).every(n => numbers(original).includes(n)) &&
+        timingClaims(value, lang).every(time => timingClaims(original, lang).includes(time)) &&
+        COACHING_ARMS.every(arm => !arm[lang].test(words) || arm[lang].test(originalWords)) &&
+        CLAIMS.every(([, patterns]) => !matchesClaim(patterns, claimText(value), lang) ||
+          matchesClaim(patterns, claimText(original), lang)) &&
+        [...pciEndpointNames(words, lang)].every(name => pciEndpointNames(originalWords, lang).has(name)) &&
+        [...significanceEndpoints(claimText(value), lang)].every(name => significanceEndpoints(claimText(original), lang).has(name));
+    };
+    const leaksKey = (value, lang) => wordingContains(value, key[lang].replace(/^(?:both|cả)\s+/iu, ''), lang) ||
+      numbers(key[lang]).some(n => numbers(value).includes(n));
+    const variant = (prompt, options = item.options, answer = item.answer, explanation = {
+      en: item.explanation_en, vi: item.explanation_vi
+    }, retainQuestion = false) => {
+      const {coaching, ...base} = item;
+      const stem = lang => retainQuestion ? `${item['stem_' + lang]} ${prompt[lang]}` : caseRetestStem(item, prompt, lang);
+      return {...base, stem_en: stem('en'), stem_vi: stem('vi'),
+        explanation_en: explanation.en, explanation_vi: explanation.vi, options, answer};
+    };
+    const validPrompt = prompt => bilingualText(prompt, LIMITS.stem) &&
+      CLAIMS.every(([, pattern]) => matchesClaim(pattern, claimText(prompt.en), 'en') === matchesClaim(pattern, claimText(prompt.vi), 'vi')) &&
+      CLAIM_LANGUAGES.every(lang => coachingQuestion(prompt, lang) && sharesContext(prompt[lang], lang) && !leaksKey(prompt[lang], lang));
+    if (!exactFields(c.probe_by_distractor, distractors) ||
+        CLAIM_LANGUAGES.some(lang => new Set(distractors.map(letter => squash(c.probe_by_distractor[letter]?.[lang]))).size !== distractors.length) ||
+        distractors.some(letter => {
+      const prompt = c.probe_by_distractor[letter];
+      return !validPrompt(prompt) || caseItemReason(variant(prompt, item.options, item.answer, undefined, true), ground);
+    })) return 'coaching-probe';
+    const r = c.retest;
+    if (!exactFields(r, ['prompt', 'options', 'answer', 'explanation']) || !validPrompt(r.prompt) ||
+        !bilingualText(r.explanation, LIMITS.explanation) || !Array.isArray(r.options) || r.options.length !== KEYS.length ||
+        !r.options.every(o => bilingualText(o, LIMITS.option)) || !KEYS.includes(r.answer)) return 'coaching-retest';
+    const retest = variant(r.prompt, r.options, r.answer, r.explanation);
+    const retestKey = r.options[KEYS.indexOf(r.answer)];
+    if (CLAIM_LANGUAGES.some(lang =>
+      !prefixes[lang] || wording(item['stem_' + lang].slice(prefixes[lang].length).replace(/\([^()]*\)\s*$/, ''), lang) === wording(r.prompt[lang], lang) ||
+      sameSet(new Set(r.options.map(o => wording(o[lang], lang))), new Set(item.options.map(o => wording(o[lang], lang)))) ||
+      !sharesContext(retestKey[lang], lang) || !sharesContext(r.explanation[lang], lang))) return 'coaching-retest';
+    if (caseItemReason(retest, ground)) return 'coaching-retest-grounding';
+    const challenge = c.challenge;
+    if (!exactFields(challenge, ['distractor', 'prompt']) || !distractors.includes(challenge.distractor) ||
+        !validPrompt(challenge.prompt) || caseItemReason(variant(challenge.prompt, item.options, item.answer, undefined, true), ground)) {
+      return 'coaching-challenge';
+    }
+    return '';
+  }
+
+  function rejectReason(item, ground) {
+    return caseItemReason(item, ground) ||
+      (item.coaching === undefined ? '' : item.type === 'case' ? coachingReason(item, ground) : 'coaching-shape');
+  }
+
   function unsupportedDoses(item) {
     const everything = [item.stem_vi, item.stem_en, item.explanation_vi, item.explanation_en,
       ...item.options.flatMap(o => [o.vi, o.en])].join('\n');
@@ -1265,7 +1367,8 @@ const CaseQuiz = (() => {
     return {type: item.type, ...identity, ...citation, answer: item.answer,
       stem_vi: squash(item.stem_vi), stem_en: squash(item.stem_en),
       explanation_vi: squash(item.explanation_vi), explanation_en: squash(item.explanation_en),
-      options: item.options.map(o => ({vi: pick(o, 'vi'), en: pick(o, 'en')})), ai_generated: item.ai_generated !== false};
+      options: item.options.map(o => ({vi: pick(o, 'vi'), en: pick(o, 'en')})), ai_generated: item.ai_generated !== false,
+      ...(item.coaching ? {coaching: JSON.parse(JSON.stringify(item.coaching))} : {})};
   }
 
   function validateSet(lesson, items) {
@@ -1522,19 +1625,35 @@ const CaseQuiz = (() => {
           `You chose “${selected()}”. Which excerpt or reason lets you check that choice?`), coaching.evidence, 'evidence');
     }
     if (state.followUp === 'probe') {
-      const earlier = courseQuestion(course, state, lang).options.find(option => option.key === state.missedChoice)?.text;
+      const current = courseQuestion(course, state, lang);
+      const earlier = current.options.find(option => option.key === state.missedChoice)?.text;
+      const probe = coaching.probe_by_distractor?.[KEYS[Number(current.option_ids[state.missedChoice])]];
+      if (probe) return {title: t('Chưa đúng. Xem lại một chi tiết', 'Not quite. Check one detail'),
+        question: item['stem_' + lang],
+        prompt: t(`Bạn vừa chọn “${earlier}”. ${probe.vi}`, `You chose “${earlier}”. ${probe.en}`),
+        options: current.options.map(option => ({action: 'answer', value: option.key, text: option.text}))};
       return choose(t('Chưa đúng. Xem lại một chi tiết', 'Not quite. Check one detail'),
         t(`Để kiểm tra “${earlier}”, hãy xác định đúng cụm từ bao quanh chỗ trống. Cụm nào cần đối chiếu?`,
           `To check “${earlier}”, locate the words around the blank. Which source phrase do you need to check?`), coaching.context, 'probe');
     }
     if (state.followUp === 'challenge') {
+      const authored = coaching.challenge.prompt;
+      const alternative = authored ? item.options[KEYS.indexOf(coaching.challenge.distractor)][lang] : '';
       return {title: t('Thử bảo vệ lựa chọn', 'Defend your choice'),
-        prompt: t(`Bạn chọn “${selected()}”. Nếu dùng trích đoạn “${coaching.challenge}” để đối chiếu, bạn giữ hay đổi lựa chọn?`,
+        prompt: authored ? t(`Bạn chọn “${selected()}”. Một cách hiểu khác là “${alternative}”. ${authored.vi}`,
+          `You chose “${selected()}”. Another interpretation is “${alternative}”. ${authored.en}`) :
+          t(`Bạn chọn “${selected()}”. Nếu dùng trích đoạn “${coaching.challenge}” để đối chiếu, bạn giữ hay đổi lựa chọn?`,
           `You chose “${selected()}”. If someone pointed to “${coaching.challenge}” as evidence, would you keep or change your answer?`),
         options: [{action: 'defend', value: 'keep', text: t('Giữ và chọn bằng chứng', 'Keep and cite evidence')},
           {action: 'defend', value: 'change', text: t('Xem lại lựa chọn', 'Reconsider my answer')}]};
     }
     if (state.followUp === 'transfer') {
+      if (coaching.retest) {
+        const r = coaching.retest;
+        return {...choose(t('Kiểm tra lại từ góc khác', 'Try a different angle'),
+          caseRetestStem(item, r.prompt, lang), r.options, 'transfer'),
+          result: state.transferResult, keyValue: String(KEYS.indexOf(r.answer)), explanation: r.explanation[lang]};
+      }
       return {...choose(t('Kiểm tra lại từ góc khác', 'Try a different angle'),
         t(`Trong nguồn, cụm từ nào đi liền với “${answer()}”?`, `In the source, which words appear next to “${answer()}”?`),
         coaching.transfer, 'transfer'), result: state.transferResult};
@@ -1619,7 +1738,7 @@ const CaseQuiz = (() => {
     if (!item) return state;
     const final = state.stage === 'final', count = course.items.length;
     if (action === 'next' && state.result) {
-      if (!final && state.result === 'wrong' && item.coaching?.transfer &&
+      if (!final && state.result === 'wrong' && (item.coaching?.transfer || item.coaching?.retest) &&
           !state.transferResult && state.followUp !== 'transfer') {
         state.followUp = 'transfer';
         return state;
@@ -1644,7 +1763,10 @@ const CaseQuiz = (() => {
     }
     const acceptFollowUp = () => courseFollowUp(course, state, lang)?.options.some(option => option.action === action && option.value === value);
     if (state.followUp === 'transfer') {
-      if (!state.transferResult && acceptFollowUp()) state.transferResult = value === '0' ? 'correct' : 'wrong';
+      if (!state.transferResult && acceptFollowUp()) {
+        const keyValue = courseFollowUp(course, state, lang).keyValue ?? '0';
+        state.transferResult = value === keyValue ? 'correct' : 'wrong';
+      }
       return state;
     }
     if (state.result) return state;
@@ -1654,7 +1776,7 @@ const CaseQuiz = (() => {
       choice = state.choice;
       correct = (coaching.evidenceKeys ?? ['0']).includes(value) && courseQuestion(course, state, lang).correct_key === choice;
       if (!final && correct && !state.attempts && !state.review && !state.challenged &&
-          coaching.challenge && state.index % 3 === 0) {
+          coaching.challenge && (coaching.retest ? course.items.slice(0, state.index).filter(q => q.coaching?.retest).length : state.index) % 3 === 0) {
         state.challenged = true;
         state.followUp = 'challenge';
         return state;
@@ -1664,6 +1786,11 @@ const CaseQuiz = (() => {
       else { delete state.followUp; delete state.choice; }
       return state;
     } else if (coaching && state.followUp === 'probe' && acceptFollowUp()) {
+      if (coaching.probe_by_distractor) {
+        state.choice = value;
+        state.followUp = 'evidence';
+        return state;
+      }
       if (value === '0') {
         delete state.followUp;
         return state;
@@ -1682,7 +1809,7 @@ const CaseQuiz = (() => {
     if (!final && !correct && !state.attempts) {
       state.attempts = 1;
       state.missedChoice = choice;
-      if (coaching?.context) state.followUp = 'probe';
+      if (coaching?.context || coaching?.probe_by_distractor && choice !== courseQuestion(course, state, lang).correct_key) state.followUp = 'probe';
       return state;
     }
     if (final) state.final.push({index: state.index, correct: correct && spacedRecall(state, state.index)});
@@ -1793,6 +1920,6 @@ const CaseQuiz = (() => {
 
   return {grounding, clean, rejectReason, courseItemReason, unsupportedNumbers, unsupportedStemNumbers, doses, unsupportedDoses, unsupportedClaims, unsupportedCaseEffects, reportedDistractors, validItem, validateSet, validateCourse,
     question, subskill, startCourse, courseQuestion, courseFollowUp, courseTurn, AI_NOTE, LIMITS, TIERS, COURSE_VERSION, PRACTICE_PER_SKILL, hasMixedTypes,
-    citedExcerpts, nearDuplicateCase, validateCaseSet, CASE_SET_VERSION, CASES_PER_SET, MAX_CASE_EXCERPTS};
+    citedExcerpts, caseRetestStem, nearDuplicateCase, validateCaseSet, CASE_SET_VERSION, CASES_PER_SET, MAX_CASE_EXCERPTS};
 })();
 if (typeof module !== 'undefined') module.exports = CaseQuiz;

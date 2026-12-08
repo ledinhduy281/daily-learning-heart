@@ -3,10 +3,11 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
-const {main} = require("../generate_quiz_sets.js");
+const {main: runGenerator} = require("../generate_quiz_sets.js");
 const CaseQuiz = require("../case_quiz.js");
 const ClinicalQuiz = require("../clinical_mcq.js");
 const {course, lesson: template} = require("./fixtures/socratic_course.js");
+const {coaching, solvedCoaching} = require("./fixtures/socratic_case_coaching.js");
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "quiz-sets-"));
 fs.mkdirSync(path.join(root, "data"));
@@ -22,14 +23,44 @@ const setPath = path.join(root, "data", "quiz_sets.js");
 const publishLessons = briefings => fs.writeFileSync(dataPath, "window.EBM_BRIEFINGS_DATA = " + JSON.stringify({briefings}) + ";");
 publishLessons([lesson]);
 const philosophy = fs.readFileSync(require.resolve("../docs/quiz_philosophy.md"), "utf8");
+function coachedMock(value) {
+  if (Array.isArray(value)) return value.map(coachedMock);
+  if (!value || typeof value !== "object") return value;
+  if (value.type === "case" && !Object.hasOwn(value, "coaching") && Array.isArray(value.options)) {
+    const fields = coaching(value);
+    if (fields) return {...value, coaching: fields};
+  }
+  if (Array.isArray(value.answers)) return {coaching: value.answers.map(solvedCoaching), ...value};
+  return Object.fromEntries(Object.entries(value).map(([key, content]) => [key, coachedMock(content)]));
+}
 const reply = (obj, finish_reason) => ({ok: true, status: 200, headers: {get: () => null},
-  json: async () => ({choices: [{finish_reason, message: {content: JSON.stringify(obj)}}]})});
+  json: async () => ({choices: [{finish_reason, message: {content: JSON.stringify(coachedMock(obj))}}]})});
 const requestBody = options => {
   const body = JSON.parse(options.body);
   assert.equal(body.response_format.type, "json_object");
   assert.ok(body.messages.some(m => /reply with a single JSON object\./i.test(m.content)));
   return body;
 };
+function main({fetchImpl, blindReply, blindRequests, ...options}) {
+  if (!fetchImpl) return runGenerator(options);
+  return runGenerator({...options, fetchImpl: (url, request) => {
+    const body = requestBody(request);
+    const [system, user] = body.messages.map(m => m.content);
+    if (!system.startsWith("Blindly solve")) return fetchImpl(url, request);
+    const followUp = system.startsWith("Blindly solve each clinical retest");
+    const slots = [...user.matchAll(/^Q(\d+): /gm)].map(([, slot]) => Number(slot));
+    assert.ok(slots.length);
+    assert.doesNotMatch(user, /PROPOSED EXPLANATIONS|retest_explanation|evidence_refs|probe_by_distractor|"probes"|"answer"/);
+    if (followUp) assert.match(user, /"retest_options".*"challenge"/);
+    else assert.doesNotMatch(user, /FOLLOW-UPS|retest_options|"challenge"/);
+    const estimated = Math.ceil(Buffer.byteLength(request.body) / 3) + body.max_tokens;
+    blindRequests?.push({estimated, followUp, slots});
+    const payload = blindReply?.({followUp, slots}) ?? (followUp ?
+      {retests: slots.map(() => ["A"]), challenges: slots.map(() => "keep")} :
+      {answers: slots.map(() => ["A"])});
+    return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify(payload)}}]}));
+  }});
+}
 const withTheoryBlank = (row, answer, distractors) => ({
   ...row, answer, distractors, start: Array.from(row.quote.slice(0, row.quote.indexOf(answer))).length,
 });
@@ -58,6 +89,8 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
       assert.match(system, /reject a subgroup figure applied to someone outside/);
       assert.match(system, /relative increase BY a percent as an absolute risk rising TO that percent/);
       assert.match(system, /List every defensible option/);
+      assert.match(system, /Independently solve each retest in BOTH languages/);
+      assert.match(system, /Independently answer whether to keep the original supported answer/);
       const numbered = [...user.matchAll(/^Q(\d+): (.*)$/gm)];
       const slots = numbered.map(m => Number(m[1]));
       const batch = slots.map(n => submitted[n - 1]);
@@ -80,6 +113,11 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
         explanations: batch.map((q, i) => faults[round] === "explanations" && !repaired
           ? [{en: false, vi: true}, {en: true, vi: false}, {en: true}][slots[i] - 1] :
           {en: true, vi: true, primary: faults[round] !== "primary-verdict" || repaired > 0}),
+        ...(["coaching-verdicts", "coaching-missing-verdicts"].includes(faults[round]) && !repaired ? {
+          coaching: faults[round] === "coaching-missing-verdicts" ? null : slots.map((slot) => ({
+            ...solvedCoaching(), ...(slot === 1 ? {retest: ["B"]} : slot === 2 ? {challenge: "change"} : {probes: false}),
+          })),
+        } : {}),
       });
     }
     assert.match(system, /Set "excerpt" to the 1-based integer index/);
@@ -108,7 +146,7 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
     const requested = repair && JSON.parse(repair);
     const slots = requested ? requested.map(p => p.slot) : Array.from({length: count}, (_, i) => i + 1);
     calls.push({mode: repair ? "repair" : "generate", slots, estimated});
-    assert.equal(body.max_tokens, slots.length * 850);
+    assert.equal(body.max_tokens, slots.length * 1550);
     const prior = JSON.parse(user.split("PRIOR STEMS (do not repeat): ").at(-1));
     assert.ok(prior.length <= 24 && prior.every(s => s.length <= 100));
     const result = slots.map(n => {
@@ -149,8 +187,8 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
       }
       if (["completion", "partial", "ambiguous"].includes(faults[round]) && !repaired) {
         if (n === 1) {
-          q.stem_en = "An older adult who meets STAREE eligibility asks what the study reported for atorvastatin 40 mg daily versus placebo.";
-          q.stem_vi = "Một người cao tuổi đủ tiêu chí STAREE hỏi kết quả của atorvastatin 40 mg/ngày so với giả dược.";
+          q.stem_en = "An older adult meets STAREE eligibility. What did the study report for atorvastatin 40 mg daily versus placebo?";
+          q.stem_vi = "Một người cao tuổi đủ tiêu chí STAREE. Nghiên cứu báo cáo kết quả nào với atorvastatin 40 mg/ngày so với giả dược?";
           q.explanation_en = "The hazard ratio for primary cardiovascular events was 0.70 with atorvastatin 40 mg daily versus placebo.";
           q.explanation_vi = "Tỉ số nguy cơ của biến cố tim mạch chính là 0,70 với atorvastatin 40 mg/ngày so với giả dược.";
           if (faults[round] === "completion") {
@@ -158,7 +196,7 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
             q.explanation_vi += " Kết quả này ghi nhận ở người sống tại cộng đồng.";
             assert.deepEqual(CaseQuiz.unsupportedClaims({...q, quote: caseQuote}), ["community_dwelling"]);
           }
-          if (faults[round] === "partial") q.stem_en += " She asks specifically about the 40 mg strength.";
+          if (faults[round] === "partial") q.stem_en = q.stem_en.replace("What did", "She asks specifically about the 40 mg strength. What did");
           Object.assign(submitted[n - 1], {
             stem_en: q.stem_en, stem_vi: q.stem_vi, explanation_en: q.explanation_en, explanation_vi: q.explanation_vi,
             excerpt: faults[round] === "ambiguous" ? 2 : [2, 1],
@@ -169,7 +207,7 @@ function fakeGroq(faults = [], roundOffset = 0, source = lesson, count = 3) {
       if (["count-completion", "effects-completion"].includes(faults[round]) && n === 1) {
         q.explanation_en = "The trial included 9971 participants and reported fewer primary cardiovascular events with atorvastatin.";
         if (faults[round] === "effects-completion") {
-          q.stem_en += " The trial included 9971 participants.";
+          q.stem_en = q.stem_en.replace("What did", "The trial included 9971 participants. What did");
           assert.equal(CaseQuiz.rejectReason({...q, quote: caseQuote}, {pmid, excerpts: [caseQuote]}), "effects");
         }
         Object.assign(submitted[n - 1], {stem_en: q.stem_en, explanation_en: q.explanation_en, excerpt: [2, 3]});
@@ -603,10 +641,10 @@ const quiet = () => {};
 
   const original = course(901).items.filter(q => q.type === "case").slice(0, 3)
     .map(({quote, ...q}) => ({...q, excerpt: lesson.quiz_source_texts[pmid].indexOf(quote) + 1}));
-  const spare = {...original[0], stem_en: original[0].stem_en + " Consider the same trial comparison.",
-    stem_vi: original[0].stem_vi + " Xét cùng phép so sánh trong thử nghiệm."};
-  const lastSpare = {...original[0], stem_en: original[0].stem_en + " Consider the comparison again.",
-    stem_vi: original[0].stem_vi + " Xem lại phép so sánh này."};
+  const spare = {...original[0], stem_en: original[0].stem_en.replace("?", " in the same trial comparison?"),
+    stem_vi: original[0].stem_vi.replace("?", " trong cùng phép so sánh của thử nghiệm?")};
+  const lastSpare = {...original[0], stem_en: original[0].stem_en.replace("?", " in that comparison?"),
+    stem_vi: original[0].stem_vi.replace("?", " trong phép so sánh đó?")};
   const finalRepairCalls = [];
   const finalRepairLogs = [];
   let generation = 0;
@@ -664,10 +702,13 @@ const quiet = () => {};
   assert.equal(evidence.keyedOption.en, "Fewer primary cardiovascular events. ".repeat(7) + "End of the rejected option.");
   assert.equal(evidence.keyedOption.vi, course(1).items.find(q => q.type === "case").options[0].vi);
   let expectedTotal = 0;
-  assert.deepEqual(logs.flatMap(m => {
+  const reservations = logs.flatMap(m => {
     const tokens = m.match(/token budget: estimated=(\d+).*running total=(\d+)$/);
-    return tokens ? [tokens.slice(1).map(Number)] : [];
-  }), g.calls.map(({estimated}) => [estimated, expectedTotal += estimated]));
+    return tokens ? [{blind: m.startsWith("Groq blind "), estimated: Number(tokens[1]), total: Number(tokens[2])}] : [];
+  });
+  assert.deepEqual(reservations.filter(r => !r.blind).map(r => r.estimated), g.calls.map(call => call.estimated));
+  assert.equal(reservations.filter(r => r.blind).length, 2 * g.calls.filter(call => call.mode === "solve").length);
+  assert.deepEqual(reservations.map(r => r.total), reservations.map(r => expectedTotal += r.estimated));
   assert.ok(logs.some(m => /Rejected case item 2: options; stem=.+; value=.*"duplicate":\[1,2\].*"value":"/.test(m)));
   assert.ok(logs.some(m => /Rejected case item 1: resolve; stem=.+; value=\{"expected":"A","got":\["D"\]\}/.test(m)));
   assert.ok(logs.some(m => m.includes('"excerpt":"2.5"') && m.includes("case item 1: quote")));
@@ -755,7 +796,7 @@ const quiet = () => {};
   }, log: m => upstreamLogs.push(m)});
   assert.equal(failures.length, 0, "a 429 still retries the same generation phase");
   const diagnostics = upstreamLogs.join("\n");
-  assert.match(diagnostics, /Groq case request failed \(HTTP 429, model=openai\/gpt-oss-120b, request_bytes=\d+, max_tokens=2550\): Rate limit reached/);
+  assert.match(diagnostics, /Groq case request failed \(HTTP 429, model=openai\/gpt-oss-120b, request_bytes=\d+, max_tokens=4650\): Rate limit reached/);
   assert.match(diagnostics, /HTTP 400[^\n]+: Unknown model for \[REDACTED\] Authorization: \[REDACTED\]/);
   assert.match(diagnostics, /HTTP 413[^\n]+: Content Too Large/);
   assert.match(diagnostics, /no HTTP response[^\n]+: fetch failed for \[REDACTED\] — ENOTFOUND/);
@@ -816,9 +857,10 @@ const quiet = () => {};
   const cappedLogs = [], capped = fakeGroq([], 200);
   const cappedEnv = {...rerunEnv, GROQ_FALLBACK_MODELS: "none"};
   const withinBudget = fakeGroq([], 200);
+  const budgetBlind = [];
   assert.equal(await main({root, env: {...cappedEnv, QUIZ_GENERATION_TOKEN_BUDGET: "80000"},
-    date, log: quiet, fetchImpl: withinBudget.fetchImpl}), 3);
-  const firstSetBudget = withinBudget.calls.slice(0, 2).reduce((sum, call) => sum + call.estimated, 0);
+    date, log: quiet, fetchImpl: withinBudget.fetchImpl, blindRequests: budgetBlind}), 3);
+  const firstSetBudget = [...withinBudget.calls.slice(0, 2), ...budgetBlind.slice(0, 2)].reduce((sum, call) => sum + call.estimated, 0);
   assert.equal(await main({root, env: {...cappedEnv, QUIZ_GENERATION_TOKEN_BUDGET: String(firstSetBudget)},
     date, log: m => cappedLogs.push(m), fetchImpl: capped.fetchImpl}), 1);
   assert.deepEqual(capped.calls.map(call => call.mode), ["generate", "solve"]);
@@ -896,7 +938,7 @@ const quiet = () => {};
         "x-ratelimit-remaining-tokens": "8000", "x-ratelimit-reset-tokens": "1ms",
         "x-ratelimit-remaining-requests": primaryWithHeaders.calls.length === 2 ? "1" : "41",
         "x-ratelimit-reset-requests": "23h59m",
-        "x-ratelimit-remaining-tokens-day": String([4500, generationHeadroom(), 1000][primaryWithHeaders.calls.length - 1]),
+        "x-ratelimit-remaining-tokens-day": String([7000, generationHeadroom(), 1000][primaryWithHeaders.calls.length - 1]),
         "x-ratelimit-reset-tokens-day": "23h",
         "x-ratelimit-remaining-requests-minute": "5", "x-ratelimit-reset-requests-minute": "57s",
       })};
@@ -906,12 +948,12 @@ const quiet = () => {};
   assert.deepEqual(primaryWithHeaders.calls.map(call => call.mode), ["generate", "solve", "generate"]);
   assert.ok(primaryWithHeaders.calls[2].estimated < generationHeadroom(), "daily balance covers the generation request alone");
   assert.deepEqual(Array.from(read()[id], set => set.model), [primaryModel, thirdModel, thirdModel]);
-  assert.match(quotaLogs.join("\n"), /Groq re-solve skipped for openai\/gpt-oss-120b: known daily quota cannot cover the request/);
+  assert.match(quotaLogs.join("\n"), /Groq blind re-solve skipped for openai\/gpt-oss-120b: known daily quota cannot cover the request/);
   const loggedQuota = quotaLogs.find(m => m.includes("rate limits:") && m.includes(primaryModel));
   assert.deepEqual(JSON.parse(loggedQuota.slice(loggedQuota.indexOf("{"))), {
     requestsDay: {remaining: 41, limit: null, reset: "23h59m"},
     tokensMinute: {remaining: 8000, limit: null, reset: "1ms"},
-    tokensDay: {remaining: 4500, limit: null, reset: "23h"},
+    tokensDay: {remaining: 7000, limit: null, reset: "23h"},
     requestsMinute: {remaining: 5, limit: null, reset: "57s"},
     retryAfterSeconds: null,
   });
@@ -920,12 +962,13 @@ const quiet = () => {};
   for (const model of [primaryModel, fallbackModel, thirdModel]) {
     const cleanRun = fakeGroq([], 500);
     const budgetLogs = [];
+    const blindRequests = [];
     assert.equal(await main({root, env: {...rerunEnv, GROQ_MODEL: model}, date, fetchImpl: cleanRun.fetchImpl,
-      log: m => budgetLogs.push(m)}), 3);
+      log: m => budgetLogs.push(m), blindRequests}), 3);
     assert.ok(Array.from(read()[id]).every(set => set.model === model));
-    const estimated = cleanRun.calls.reduce((total, call) => total + call.estimated, 0);
+    const estimated = [...cleanRun.calls, ...blindRequests].reduce((total, call) => total + call.estimated, 0);
     assert.ok(budgetLogs.some(m => m.endsWith(`model=${model}; model total=${estimated}; running total=${estimated}`)));
-    console.log(`Groq first-pass three-set estimate, ${model}: ${estimated} tokens across ${cleanRun.calls.length} calls`);
+    console.log(`Groq first-pass three-set estimate, ${model}: ${estimated} tokens across ${cleanRun.calls.length + blindRequests.length} calls`);
   }
   const oldIds = read()[id].map(s => s.set_id);
   const fresh = fakeGroq(["explanations"], 10);
@@ -975,6 +1018,24 @@ const quiet = () => {};
     assert.ok(rejections.some(m => /Rejected case item 2: numbers;.*value=\["30"\]/.test(m)));
   }
   publishLessons([lesson]);
+  {
+    const mock = fakeGroq([], 88);
+    const logs = [], blindRequests = [];
+    assert.equal(await main({root, env: rerunEnv, date, fetchImpl: mock.fetchImpl, log: m => logs.push(m), blindRequests,
+      blindReply: ({followUp}) => blindRequests.length <= 2 ?
+        (followUp ? {retests: [["A"], ["B"], ["A"]], challenges: ["keep", "keep", "ambiguous"]} :
+          {answers: [["A", "B"], ["A"], ["A"]]}) : undefined}), 3);
+    assert.deepEqual(mock.calls[2].slots, [1, 2, 3]);
+    assert.equal(logs.filter(m => /Rejected case item \d: blind-resolve/.test(m)).length, 1);
+    assert.equal(logs.filter(m => /Rejected case item \d: blind-coaching-resolve/.test(m)).length, 2);
+  }
+  for (const fault of ["coaching-verdicts", "coaching-missing-verdicts"]) {
+    const mock = fakeGroq([fault], 89);
+    const logs = [];
+    assert.equal(await main({root, env: rerunEnv, date, fetchImpl: mock.fetchImpl, log: m => logs.push(m)}), 3);
+    assert.deepEqual(mock.calls[2].slots, [1, 2, 3]);
+    assert.equal(logs.filter(m => /Rejected case item \d: coaching-resolve/.test(m)).length, 3);
+  }
   for (const fault of ["multi-key", "answer-first", "primary-verdict", "log-explanation"]) {
     const mock = fakeGroq([fault], 90);
     const logs = [];
@@ -1044,13 +1105,17 @@ const quiet = () => {};
   const endpointQuote = "Hospital admission was the primary end point for patients with ATTR-CM.";
   const endpointLesson = {...dec03, quiz_source_texts: {[dec03Pmid]: [dec03Quotes[0], endpointQuote, dec03Quotes[2]]}};
   const endpointCase = {...dec03Case,
-    stem_en: "A patient with ATTR-CM asks what event was counted as the primary end point in the trial.",
-    stem_vi: "Một bệnh nhân ATTR-CM hỏi biến cố nào được tính là tiêu chí chính trong thử nghiệm.",
+    stem_en: "A patient with ATTR-CM asks about the trial. What event was counted as the primary end point in the trial?",
+    stem_vi: "Một bệnh nhân ATTR-CM hỏi về thử nghiệm. Biến cố nào được tính là tiêu chí chính trong thử nghiệm?",
     options: [pair("Hospital admission", "Nhập viện"), pair("A clinic visit", "Khám ngoại trú"),
       pair("A lab test", "Xét nghiệm"), pair("A telephone call", "Cuộc gọi điện thoại")],
     explanation_en: "Hospital admission was the primary end point.",
     explanation_vi: "Nhập viện là tiêu chí chính.",
   };
+  endpointCase.coaching = coaching(endpointCase);
+  endpointCase.coaching.retest.prompt = pair("Which event would count toward the trial’s primary end point?",
+    "Biến cố nào sẽ được tính vào tiêu chí chính của thử nghiệm?");
+  endpointCase.coaching.retest.explanation = pair(endpointCase.explanation_en, endpointCase.explanation_vi);
   assert.equal(CaseQuiz.rejectReason({...dec03Case, quote: dec03Quotes[1]}, {...CaseQuiz.grounding(dec03), excerpts: [dec03Quotes[1]]}), "");
   for (const [question, expectsSolve, expectedReason, source = dec03] of [
     [dec03Case, true],
@@ -1115,7 +1180,7 @@ const quiet = () => {};
   assert.deepEqual(shapes, [
     {type: "array", keys: [], length: 35, items: Array.from({length: 3}, () => ({type: "object", keys: ["type", "<other>"]})), finish_reason: "stop"},
     {type: "object", keys: ["questions"], length: 3, items: [
-      {type: "object", keys: [...Object.keys(dec03Case), "excerpt"]},
+      {type: "object", keys: [...Object.keys(dec03Case), "excerpt", "<other>"]},
       {type: "object", keys: ["type", "stem_en"]}, {type: "object", keys: []},
     ], finish_reason: "stop"},
     {type: "object", keys: ["items"], length: 1, items: [{type: "string", keys: []}], finish_reason: "stop"},
