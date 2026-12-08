@@ -1257,7 +1257,17 @@ const CaseQuiz = (() => {
   const coachingQuestion = (value, lang) => value[lang].trim().endsWith('?') && !namesOptions(value[lang]);
   const wording = (value, lang) => claimText(value)[lang];
   const wordingContains = (value, phrase, lang) => (` ${wording(value, lang)} `).includes(` ${wording(phrase, lang)} `);
-  const questionPrefix = value => value.match(/^([\s\S]*[.!?]\s+)[^?]+\?(?:\s*\([^()]*\))?\s*$/)?.[1]?.trim() || '';
+  const STEM_ABBREVIATION = /(?:^|[^\p{L}])(?:e\.g|i\.e|vs|etc|et al|dr|mr|mrs|ms|bs|pgs|gs|ths|ts|vd|v\.d|v\.v|[\p{Lu}])\.$/iu;
+  function questionPrefix(value) {
+    const end = value.match(/\?(?:\s*\([^()]*\))?\s*$/)?.index;
+    if (end === undefined) return '';
+    let prefix = '';
+    for (const {0: mark, index} of value.slice(0, end).matchAll(/[.!?](?=\s)/g)) {
+      const before = value.slice(0, index + 1);
+      if (mark !== '.' || !STEM_ABBREVIATION.test(before)) prefix = before;
+    }
+    return prefix.trim();
+  }
   const caseRetestStem = (item, prompt, lang) => `${questionPrefix(item['stem_' + lang])} ${prompt[lang]}`.trim();
   const COACHING_TIME = {
     en: /\b(before|after|at|within|over|for)\s+(\d+(?:[.,]\d+)?)\s*[-‑ ]?\s*(day|week|month|year)s?\b/gi,

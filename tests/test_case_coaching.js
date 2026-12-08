@@ -20,6 +20,14 @@ assert.equal(answer, "C");
 assert.equal(CaseQuiz.rejectReason(caseItem, ground), "");
 assert.ok(ClinicalQuiz.validatePlayableCaseSet(lesson, oldSet));
 assert.ok(ClinicalQuiz.validatePlayableCaseSet(lesson, coachedSet));
+const punctuated = {
+  stem_en: "A patient underwent PCI. Which finding (e.g. mortality vs. infarction, i.e. between the reported outcomes) was reported?",
+  stem_vi: "Người bệnh đã được PCI. Kết quả nào (v.d. tử vong hay nhồi máu, v.v. theo nguồn) đã được báo cáo?",
+};
+const replacement = {en: "Which outcome was measured?", vi: "Kết cục nào được đo lường?"};
+assert.equal(CaseQuiz.caseRetestStem(punctuated, replacement, "en"), "A patient underwent PCI. Which outcome was measured?");
+assert.equal(CaseQuiz.caseRetestStem(punctuated, replacement, "vi"), "Người bệnh đã được PCI. Kết cục nào được đo lường?");
+assert.equal(CaseQuiz.caseRetestStem({stem_en: "Which finding, e.g. stroke, was reported?"}, replacement, "en"), replacement.en);
 
 for (const [reason, corrupt] of [
   ["coaching-shape", c => delete c.challenge],
