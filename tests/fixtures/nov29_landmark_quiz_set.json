@@ -1,0 +1,97 @@
+{
+  "version": 3,
+  "set_id": "2026-11-29-cases-256c2df0b3b6",
+  "model": "openai/gpt-oss-120b",
+  "items": [
+    {
+      "type": "case",
+      "pmid": "42669062",
+      "quotes": [
+        "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.",
+        "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64)."
+      ],
+      "answer": "C",
+      "stem_vi": "Một bệnh nhân 68 tuổi có rung nhĩ đã trải qua PCI với đặt stent. Trong giai đoạn 14 ngày đầu sau PCI, điều gì được báo cáo là tăng nguy cơ?",
+      "stem_en": "A 68‑year‑old patient with atrial fibrillation underwent PCI with stent placement. In the first 14‑day landmark period after PCI, which of the following was reported to have an increased risk?",
+      "explanation_vi": "Đoạn trích [2] cho biết phân tích 14‑ngày cho thấy tăng nguy cơ nhồi máu cơ tim và huyết khối trong stent chắc chắn/​có thể trong giai đoạn sớm sau PCI. Vì vậy đáp án đúng là cả hai.",
+      "explanation_en": "Excerpt [2] reports that the 14‑day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in the early phase after PCI. Hence the correct answer is both.",
+      "options": [
+        {
+          "vi": "Nhồi máu cơ tim",
+          "en": "Myocardial infarction"
+        },
+        {
+          "vi": "Huyết khối trong stent chắc chắn hoặc có thể",
+          "en": "Definite/probable stent thrombosis"
+        },
+        {
+          "vi": "Cả nhồi máu cơ tim và huyết khối trong stent chắc chắn hoặc có thể",
+          "en": "Both myocardial infarction and definite/probable stent thrombosis"
+        },
+        {
+          "vi": "Không có sự tăng nguy cơ nào",
+          "en": "No increased risk"
+        }
+      ],
+      "ai_generated": true
+    },
+    {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).",
+      "answer": "A",
+      "stem_vi": "Bệnh nhân 68 tuổi có rung tim và vừa mới được PCI với stent. Bác sĩ lo ngại về nguy cơ chảy máu nội sọ. Theo phân tích, chế độ nào so với VKA + DAPT giảm nguy cơ chảy máu nội sọ?",
+      "stem_en": "A 68‑year‑old patient with atrial fibrillation has just undergone PCI with stent placement. The physician is concerned about intracranial bleeding. According to the analysis, which regimen compared with VKA + DAPT reduces the risk of intracranial hemorrhage?",
+      "explanation_vi": "Excerpt [3] cho thấy DOAC + P2Y12 giảm chảy máu nội sọ so với VKA + DAPT (ước 0.21, 0.07‑0.64).",
+      "explanation_en": "Excerpt [3] shows that DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (reported estimate 0.21, 0.07‑0.64).",
+      "options": [
+        {
+          "vi": "DOAC cộng với chất ức chế P2Y12",
+          "en": "DOAC plus P2Y12 inhibitor"
+        },
+        {
+          "vi": "VKA cộng với SAPT",
+          "en": "VKA plus SAPT"
+        },
+        {
+          "vi": "DOAC cộng với DAPT",
+          "en": "DOAC plus DAPT"
+        },
+        {
+          "vi": "VKA cộng với DAPT",
+          "en": "VKA plus DAPT"
+        }
+      ],
+      "ai_generated": true
+    },
+    {
+      "type": "case",
+      "pmid": "42669062",
+      "quote": "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).",
+      "answer": "A",
+      "stem_vi": "Với cùng bệnh nhân 68 tuổi có rung nhĩ vừa thực hiện PCI, bác sĩ lo ngại về xuất huyết nội sọ. Thuốc nào đã được báo cáo giảm xuất huyết nội sọ so với VKA + DAPT?",
+      "stem_en": "For the same 68‑year‑old patient with atrial fibrillation who just underwent PCI, the physician is concerned about intracranial bleeding. Which regimen was reported to reduce intracranial hemorrhage compared with VKA + DAPT?",
+      "explanation_vi": "Đoạn trích [3] cho biết DOAC + thuốc ức chế P2Y12 giảm xuất huyết nội sọ so với VKA + DAPT (0.21, 0.07‑0.64). Do đó đáp án đúng là DOAC + thuốc ức chế P2Y12.",
+      "explanation_en": "Excerpt [3] states that DOAC plus a P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07‑0.64). Therefore the correct answer is DOAC plus P2Y12 inhibitor.",
+      "options": [
+        {
+          "vi": "DOAC + thuốc ức chế P2Y12",
+          "en": "DOAC plus P2Y12 inhibitor"
+        },
+        {
+          "vi": "VKA + thuốc kháng platelet đơn (SAPT)",
+          "en": "VKA plus single antiplatelet therapy"
+        },
+        {
+          "vi": "VKA + DAPT",
+          "en": "VKA plus DAPT"
+        },
+        {
+          "vi": "Không có chế độ nào giảm nguy cơ",
+          "en": "No regimen reduced the risk"
+        }
+      ],
+      "ai_generated": true
+    }
+  ]
+}

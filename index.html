@@ -84,7 +84,6 @@
 
   <!-- Seeded Briefings Data -->
   <script src="data/briefings.js"></script>
-  <script src="data/quiz_sets.js"></script>
   <script src="clinical_distractors.js"></script>
   <script src="case_quiz.js"></script>
   <script src="clinical_mcq.js"></script>
@@ -9903,6 +9902,10 @@
         if (!button) return;
         const total = this.quizSets.available(b).length, left = this.quizSets.remaining(b);
         button.style.display = total > 1 ? "inline-flex" : "none";
+        if (total <= 1) {
+          const status = document.getElementById("newQuizStatus");
+          if (status) { status.hidden = true; status.textContent = ""; }
+        }
         button.disabled = this.isBusy || left <= 0;
         button.title = isVi ? "Mở ba tình huống lâm sàng mới do AI (Groq) soạn từ nguồn hôm nay"
           : "Open three new pre-generated clinical cases from today's source";
@@ -9917,6 +9920,7 @@
         const state = course.compact && !saved?.compact ? null : saved;
         const stage = state?.stage || (course.compact ? "practice" : "diagnostic");
         const item = course.items[state?.index];
+        const hasCases = course.items.some(q => q.type === "case");
         const set = (id, text) => { const node = document.getElementById(id); if (node) node.textContent = text; };
         set("socraticTitleText", t("Trắc Nghiệm Ôn Tập", "Review Quiz"));
         set("socraticPhaseBadge", {
@@ -9928,11 +9932,13 @@
           exhausted: t("Hết câu luyện tập", "Practice bank exhausted"),
         }[stage]);
         set("socraticSubText", [this.quizSourceLabel(b, vi),
-          course.compact ? t("Ôn từng câu rồi làm bài kiểm tra.",
+          course.compact ? (hasCases ? t("Ôn từng câu rồi làm bài kiểm tra.",
             "Practice one question at a time, then take the assessment.") :
+            t("Ôn từng câu lý thuyết dựa trên trích đoạn rồi làm bài kiểm tra.",
+              "Practice one source-based theory question at a time, then take the assessment.")) :
           t("Bắt đầu với vài câu chẩn đoán, từng câu một. Sau đó xem bản đồ kỹ năng và luyện tập.",
             "Start with a short diagnostic, one question at a time. Then check your skill map and practice."),
-          course.compact ? (course.items.some(q => q.type === "case") &&
+          course.compact ? (hasCases &&
             t("Các ca lâm sàng do AI (Groq) soạn, chưa được bác sĩ duyệt.", "Clinical cases are AI-written (Groq) and not physician-reviewed.")) :
           CaseQuiz.AI_NOTE[lang]].filter(Boolean).join(" "));
         set("labelStartSocratic", course.compact ? t("Bắt đầu ôn tập", "Start review") : t("Bắt đầu chẩn đoán", "Start diagnostic"));
