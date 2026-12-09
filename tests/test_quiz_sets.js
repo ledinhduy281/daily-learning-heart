@@ -779,15 +779,15 @@ const quiet = () => {};
   const upstreamLogs = [];
   const rateLimit = () => new Response(JSON.stringify({error: {message: "Rate limit reached"}}),
     {status: 429, headers: {"Retry-After": "0.001"}});
-  const badModel = () => new Response(JSON.stringify({error: {
+  const badModel = (usage) => new Response(JSON.stringify({usage, error: {
     message: `Unknown model for ${env.GROQ_API_KEY}\nAuthorization: Bearer gsk_another_credential\n${"x".repeat(500)}`,
     debug: "DO NOT LOG THE FULL BODY",
   }}), {status: 400});
   const failures = [
-    rateLimit, badModel,
+    rateLimit, () => badModel({prompt_tokens: 8, completion_tokens: 0, total_tokens: 8, extra: "DO NOT LOG THE FULL BODY"}),
     () => new Response("DO NOT LOG THE FULL BODY", {status: 413, statusText: "Content Too Large"}),
     () => { throw new Error(`fetch failed for ${env.GROQ_API_KEY}`, {cause: {code: "ENOTFOUND"}}); },
-    badModel, badModel, badModel,
+    () => badModel({prompt_tokens: 5, completion_tokens: "invalid", total_tokens: 5}), badModel, badModel,
   ];
   const before = fs.readFileSync(setPath, "utf8");
   await main({root, env, date: nextDate, fetchImpl: async (_, options) => {
@@ -804,9 +804,30 @@ const quiet = () => {};
   assert.doesNotMatch(diagnostics, /gsk_another_credential|DO NOT LOG THE FULL BODY|x{401}/);
   assert.equal(upstreamLogs.filter(m => m.includes("token budget:")).length, 7, "count every actual HTTP attempt");
   assert.equal(upstreamLogs.filter(m => m.includes("rate limits:")).length, 6, "every HTTP response logs quota data");
-  assert.equal(upstreamLogs.filter(m => !/token budget:|rate limits:/.test(m)).length, 8);
-  assert.match(upstreamLogs.at(-1), /rejected: \{"upstream":6\}/);
+  assert.equal(upstreamLogs.filter(m => !/token budget:|rate limits:| usage:/.test(m)).length, 8);
+  assert.ok(upstreamLogs.some(m => /rejected: \{"upstream":6\}/.test(m)));
+  const missingUsage = '{"prompt_tokens":null,"completion_tokens":null,"total_tokens":null}';
+  const usageReport = '{"prompt_tokens":8,"completion_tokens":0,"total_tokens":8}';
+  assert.equal(upstreamLogs.filter(m => m.startsWith("Groq case usage:")).length, 7);
+  assert.ok(upstreamLogs.includes(`Groq case usage: request=1; HTTP 429; ${missingUsage}`));
+  assert.ok(upstreamLogs.includes(`Groq case usage: request=2; HTTP 400; ${usageReport}`));
+  assert.ok(upstreamLogs.includes(`Groq case usage: request=4; no HTTP response; ${missingUsage}`));
+  assert.ok(upstreamLogs.at(-1).endsWith('reported summed tokens={"prompt_tokens":13,"completion_tokens":0,"total_tokens":13}; responses reporting each field={"prompt_tokens":2,"completion_tokens":1,"total_tokens":2}'));
   assert.equal(fs.readFileSync(setPath, "utf8"), before, "upstream failures leave previously published sets intact");
+  let usageTime = 0;
+  const usageLogs = [];
+  await main({root, env: {...env, QUIZ_GENERATION_TOKEN_BUDGET: "80000"}, date: nextDate,
+    now: () => usageTime, budgetMs: 1, log: m => usageLogs.push(m), fetchImpl: async () => {
+      usageTime++;
+      return new Response(JSON.stringify({usage: {prompt_tokens: 123, completion_tokens: 45, total_tokens: 168},
+        choices: [{finish_reason: "length", message: {content: env.GROQ_API_KEY}}]}));
+    }});
+  const truncatedUsage = '{"prompt_tokens":123,"completion_tokens":45,"total_tokens":168}';
+  assert.ok(usageLogs.includes(`Groq case usage: request=1; HTTP 200; ${truncatedUsage}`));
+  const reserved = usageLogs[0].match(/running total=(\d+)$/)[1];
+  assert.match(usageLogs.at(-1), new RegExp(`requests=1; estimated_reserved=${reserved}; budget=80000;`));
+  assert.ok(usageLogs.at(-1).includes(`reported summed tokens=${truncatedUsage}`));
+  assert.ok(!usageLogs.join("\n").includes(env.GROQ_API_KEY));
   let time = 0;
   const paced = [];
   await main({root, env, date: nextDate, log: quiet, now: () => time, wait: async ms => {time += ms;},
@@ -1417,6 +1438,45 @@ const quiet = () => {};
   assert.match(dec08Logs.join("\n"), /case item 2: rr-translation/);
   assert.match(dec08Logs.join("\n"), /case item 3: stem-parity/);
   assert.equal(read()[dec08.id], undefined);
+  const dec09 = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-12-09-p4-focused");
+  const dec09Ground = CaseQuiz.grounding(dec09);
+  const endpointReplay = {
+    type: "case", pmid: afPmid, excerpt: 2, answer: "A",
+    stem_en: "A patient with atrial fibrillation has just undergone PCI. Which regimen was among those in the early landmark finding?",
+    stem_vi: "Một bệnh nhân rung nhĩ vừa được PCI. Phác đồ nào nằm trong nhóm được báo cáo ở phân tích mốc giai đoạn sớm?",
+    options: [{en: "DOAC plus a P2Y12 inhibitor", vi: "DOAC cộng với một chất ức chế P2Y12"},
+      {en: "VKA plus DAPT", vi: "VKA cộng DAPT"}, {en: "DOAC plus DAPT", vi: "DOAC cộng DAPT"},
+      {en: "Aspirin alone", vi: "Chỉ dùng aspirin"}],
+    explanation_en: "The 14‑day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC + P2Y12 inhibitor (or VKA + SAPT) in the early phase after PCI.",
+    explanation_vi: "Phân tích 14 ngày cho thấy nguy cơ nhồi máu cơ tim và thẩm thấu/stent thrombosis xác định hoặc khả năng tăng ở bệnh nhân dùng DOAC + P2Y12 inhibitor (hoặc VKA + SAPT) trong giai đoạn đầu sau PCI.",
+  };
+  const storedReplay = {...endpointReplay, quote: dec09Ground.excerpts[1]};
+  assert.equal(CaseQuiz.rejectReason(storedReplay, dec09Ground), "endpoint");
+  const correctedReplay = {...storedReplay,
+    explanation_vi: "Phân tích mốc 14 ngày ghi nhận tăng nguy cơ nhồi máu cơ tim và huyết khối stent xác định hoặc có khả năng ở nhóm dùng DOAC cộng thuốc ức chế P2Y12 hoặc VKA cộng SAPT trong giai đoạn sớm sau PCI.",
+  };
+  assert.equal(CaseQuiz.rejectReason(correctedReplay, dec09Ground), "");
+  assert.equal(CaseQuiz.rejectReason({...correctedReplay, options: [...correctedReplay.options.slice(0, 3),
+    {en: "Unchanged risk of definite/probable stent thrombosis", vi: "Nguy cơ huyết khối stent không thay đổi"}]}, dec09Ground), "endpoint");
+  publishLessons([dec09]);
+  let endpointCalls = 0, endpointTime = 0;
+  const endpointLogs = [];
+  assert.equal(await main({root, date: dec09.date, env, now: () => endpointTime, budgetMs: 1,
+    log: msg => endpointLogs.push(msg), fetchImpl: async (_, request) => {
+      const [system, user] = requestBody(request).messages.map(m => m.content);
+      assert.match(system, /For \[2\], use “definite\/probable stent thrombosis” = “huyết khối stent xác định hoặc có khả năng”/);
+      assert.match(system, /including distractors and coaching/);
+      assert.match(system, /keep all named regimens together; do not infer no increase or safety for arms not named/);
+      assert.match(system, /An excerpt that only lists arm sizes gives context, not a clinical outcome/);
+      if (++endpointCalls === 1) return reply({questions: [endpointReplay]});
+      assert.match(user, /REPAIR SLOTS:.*"reason":"endpoint"/);
+      endpointTime++;
+      return reply(endpointReplay);
+    }}), 0);
+  assert.equal(endpointCalls, 2);
+  assert.equal(endpointLogs.filter(m => m.startsWith("Rejected case item 1: endpoint;")).length, 2);
+  assert.ok(endpointLogs.some(m => m.includes("endpoint; malformed reply shape")));
+  assert.equal(read()[dec09.id], undefined);
   for (const primary_source of [
     {...guideline.primary_source, kind: "expert_consensus"},
     {...guideline.primary_source, source_url: source_url.replace("https:", "http:")},
