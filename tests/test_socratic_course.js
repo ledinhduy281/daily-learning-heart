@@ -311,6 +311,34 @@ const postPci = ClinicalQuiz.sourceCourse({...pciLesson, generated_quiz: pciPack
   tutor = buildTutor();
   assert.equal(tutor.getSession(4, App.selected).started, true);
   assert.deepEqual(JSON.parse(saved)[theoryKey].course.used, [movedIndex], "match source content, not the old slot");
+
+  const completedPack = JSON.parse(beforeMigration);
+  completedPack[packKey].course.used = [0, 1, 2, 3, 4, 5];
+  saved = JSON.stringify(completedPack);
+  App.selected = {...pciLesson};
+  tutor = buildTutor();
+  assert.equal(tutor.getSession(4, App.selected).started, true);
+  const theory = tutor.courseFor(App.selected);
+  const answerWithEvidence = () => {
+    const state = tutor.store[theoryKey].course;
+    tutor.courseAction("answer", CaseQuiz.courseQuestion(theory, state, "en").correct_key);
+    tutor.courseAction("evidence", "0");
+  };
+  assert.deepEqual(JSON.parse(saved)[theoryKey].course.used, [0, 1, 2]);
+  answerWithEvidence();
+  tutor.courseAction("next");
+  assert.equal(tutor.store[theoryKey].course.stage, "final");
+  answerWithEvidence();
+  assert.deepEqual(JSON.parse(saved)[theoryKey].course.final, [{index: 1, correct: true}],
+    "migrated progress does not count as a fresh reveal that blocks the first correct assessment answer");
+  tutor.courseAction("next");
+  answerWithEvidence();
+  tutor.courseAction("next");
+  answerWithEvidence();
+  assert.deepEqual(JSON.parse(saved)[theoryKey].course.final.at(-1), {index: 0, correct: true},
+    "the actual review reveal gets two intervening assessment questions");
+  tutor.courseAction("next");
+  assert.equal(tutor.store[theoryKey].course.stage, "mastered");
   saved = originalStore;
   tutor = buildTutor();
 }

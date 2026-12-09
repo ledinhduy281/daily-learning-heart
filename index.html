@@ -9361,7 +9361,6 @@
             const next = course.items.findIndex((_, index) => !used.has(index));
             state.used = [...used];
             state.history = state.used.slice();
-            state.revealed = Object.fromEntries(state.used.map(index => [index, state.history.length]));
             state.index = next === -1 ? 0 : next;
             state.review = next === -1;
             latest[key] = {course: state};
