@@ -255,6 +255,65 @@ assert.deepEqual(Object.keys(data.window.EBM_QUIZ_SETS.sets), [], "the public bu
 const pciLesson = bundle.briefings.find(b => b.id === "ebm-2026-11-29-p4-focused");
 const pciPack = require("./fixtures/nov29_landmark_quiz_set.json");
 const postPci = ClinicalQuiz.sourceCourse({...pciLesson, generated_quiz: pciPack});
+{
+  const originalStore = saved;
+  const packKey = `${pciLesson.id}#${pciPack.set_id}`;
+  const oldLesson = {...pciLesson};
+  App.selected = oldLesson;
+  App.currentLang = "en";
+  sandbox.window.EBM_QUIZ_SETS = {sets: {[pciLesson.id]: [pciPack]}};
+  tutor = buildTutor();
+  tutor.courseAction("restart");
+  const oldQuestion = CaseQuiz.courseQuestion(postPci, tutor.store[packKey].course, "en");
+  tutor.courseAction("answer", oldQuestion.options.find(o => o.key !== oldQuestion.correct_key).key);
+  tutor.courseAction("evidence", "0");
+  tutor.courseAction("probe", "1");
+  assert.deepEqual(JSON.parse(saved)[packKey].course.used, [0]);
+  tutor.courseAction("next");
+  tutor.courseAction("transfer", "0");
+  tutor.courseAction("next");
+  const caseState = tutor.store[packKey].course;
+  assert.equal(postPci.items[caseState.index].type, "case");
+  tutor.courseAction("answer", CaseQuiz.courseQuestion(postPci, caseState, "en").correct_key);
+  tutor.courseAction("evidence", postPci.items[caseState.index].coaching.evidenceKeys[0]);
+  assert.deepEqual(JSON.parse(saved)[packKey].course.used, [0, 1]);
+  tutor.store[packKey].course.final = [{index: 0, correct: true}, {index: 1, correct: true}];
+  tutor.saveStore();
+  const oldStored = JSON.parse(saved)[packKey];
+  const beforeMigration = saved;
+
+  sandbox.window.EBM_QUIZ_SETS = data.window.EBM_QUIZ_SETS;
+  App.selected = {...pciLesson};
+  tutor = buildTutor();
+  const theoryKey = tutor.sessionKey(4, App.selected);
+  tutor.renderUI();
+  assert.match(markup(), /Answered <strong>1\/3<\/strong>/);
+  const migrated = JSON.parse(saved)[theoryKey].course;
+  assert.deepEqual(migrated.used, [0]);
+  assert.deepEqual(migrated.history, [0]);
+  assert.deepEqual(migrated.final, []);
+  assert.equal(migrated.index, 1);
+  assert.equal(migrated.stage, "practice");
+  assert.deepEqual(JSON.parse(saved)[packKey], oldStored);
+  tutor = buildTutor();
+  assert.equal(tutor.getSession(4, App.selected).started, true);
+  assert.deepEqual(JSON.parse(saved)[theoryKey].course, migrated, "reload does not import twice");
+  tutor.courseAction("restart");
+  tutor = buildTutor();
+  assert.equal(tutor.getSession(4, App.selected).started, true);
+  assert.deepEqual(JSON.parse(saved)[theoryKey].course.used, [], "existing theory progress is never overwritten");
+
+  saved = beforeMigration;
+  App.selected = {...pciLesson, quiz_items: [...pciLesson.quiz_items].reverse()};
+  const reordered = ClinicalQuiz.sourceCourse(App.selected);
+  const movedIndex = reordered.items.findIndex(q => q.quote === postPci.items[0].quote);
+  assert.ok(movedIndex > 0);
+  tutor = buildTutor();
+  assert.equal(tutor.getSession(4, App.selected).started, true);
+  assert.deepEqual(JSON.parse(saved)[theoryKey].course.used, [movedIndex], "match source content, not the old slot");
+  saved = originalStore;
+  tutor = buildTutor();
+}
 const landmarkIndex = postPci.items.findIndex(q => q.quotes?.[0].includes("landmark analysis"));
 assert.ok(landmarkIndex >= 0);
 for (const lang of ["vi", "en"]) {

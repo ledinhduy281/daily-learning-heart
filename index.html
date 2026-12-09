@@ -9278,6 +9278,16 @@
       curPillarId: 1,
       legacyOfflinePmids: [null, "42842238", "42670961", "42747372", "42669062", "43012096",
         "43018508", "42663314", "42669065", "42910416", "43020520"],
+      retiredTheoryLayouts: {
+        "ebm-2026-11-29-p4-focused": {
+          packs: ["2026-11-29-cases-17f06b4f2218", "2026-11-29-cases-256c2df0b3b6"],
+          slots: {
+            0: ["42669062", "Six trials (10,634 patients) comparing DOAC plus P2Y12 inhibitor (4,083), VKA plus single antiplatelet therapy (SAPT, 1,247), VKA plus DAPT (3,715), and DOAC plus DAPT (1,589) were included.", "10,634"],
+            2: ["42669062", "However, 14-day landmark analysis showed an increased risk of myocardial infarction and definite/probable stent thrombosis in patients receiving DOAC plus P2Y12 inhibitor or VKA plus SAPT in the early phase after PCI.", "14"],
+            4: ["42669062", "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).", "0.21"]
+          }
+        }
+      },
 
       init() {
         this.loadStore();
@@ -9307,7 +9317,7 @@
         this.storeBaseline = JSON.stringify(latest);
       },
 
-      saveStore(migration) {
+      saveStore(migration, retiredCourse) {
         let latest = {};
         try {
           const parsed = JSON.parse(safeStorageGet(SOCRATIC_STATE_KEY, true));
@@ -9329,6 +9339,32 @@
             latest[key] = { ...this.prepareLegacySession(legacy, briefing), lesson_id: key };
             latest[markerKey] = { lesson_id: key };
             delete latest[pillarKey];
+          }
+        }
+        if (retiredCourse && !Object.hasOwn(latest, retiredCourse.key)) {
+          const {key, course, briefingId, layout} = retiredCourse;
+          const identities = course.items.map(q => q.type === "theory" && JSON.stringify([
+            q.pmid || q.source_url, q.quote, q.options["ABCD".indexOf(q.answer)]?.en
+          ]));
+          const used = new Set();
+          for (const pack of layout.packs) {
+            const old = latest[`${briefingId}#${pack}`]?.course;
+            if (!old?.compact || !Array.isArray(old.used)) continue;
+            for (const slot of old.used) {
+              if (!Number.isInteger(slot) || !Object.hasOwn(layout.slots, slot)) continue;
+              const index = identities.indexOf(JSON.stringify(layout.slots[slot]));
+              if (index !== -1) used.add(index);
+            }
+          }
+          if (used.size) {
+            const state = CaseQuiz.startCourse(course);
+            const next = course.items.findIndex((_, index) => !used.has(index));
+            state.used = [...used];
+            state.history = state.used.slice();
+            state.revealed = Object.fromEntries(state.used.map(index => [index, state.history.length]));
+            state.index = next === -1 ? 0 : next;
+            state.review = next === -1;
+            latest[key] = {course: state};
           }
         }
         safeStorageSet(SOCRATIC_STATE_KEY, JSON.stringify(latest));
@@ -9466,6 +9502,15 @@
         return null;
       },
 
+      savedCourse(b, course, key) {
+        const layout = this.retiredTheoryLayouts[b?.id];
+        if (layout && course.compact && !b.generated_quiz && !Object.hasOwn(this.store, key) &&
+            layout.packs.some(pack => this.store[`${b.id}#${pack}`]?.course?.used?.length)) {
+          this.saveStore(null, {key, course, briefingId: b.id, layout});
+        }
+        return this.store[key]?.course;
+      },
+
       hasQuiz(b) {
         return Boolean(this.courseFor(b) || ClinicalQuiz.hasSourceItems(b) || this.quizSets.available(b).length);
       },
@@ -9476,7 +9521,7 @@
         if (!course) return;
         const key = this.sessionKey(this.curPillarId, b);
         const lang = App.currentLang || "vi";
-        const previous = this.store[key]?.course;
+        const previous = action === "restart" ? this.store[key]?.course : this.savedCourse(b, course, key);
         const state = CaseQuiz.courseTurn(course, previous, action, value, lang);
         if (action === "restart" || !previous) globalThis.dlhUsageEvents?.record("quiz_start",{lesson:b});
         if (["answer","evidence","probe"].includes(action) && previous && !previous.result && (state.result || state.attempts > previous.attempts)) {
@@ -9539,7 +9584,8 @@
       getSession(pid = this.curPillarId, briefing = App.selected || getTodaySingleBriefing()) {
         this.quizSets.attach(briefing);
         const key = this.sessionKey(pid, briefing);
-        if (this.courseFor(briefing)) return {started: Boolean(this.store[key]?.course)};
+        const course = this.courseFor(briefing);
+        if (course) return {started: Boolean(this.savedCourse(briefing, course, key))};
         const pillarKey = String(pid);
         const markerKey = `legacy-migrated:${pillarKey}`;
         const legacy = this.store[pillarKey];
@@ -9916,7 +9962,7 @@
       renderCourse(b, course, panel, vi) {
         const lang = vi ? "vi" : "en";
         const t = (v, e) => vi ? v : e;
-        const saved = this.store[this.sessionKey(this.curPillarId, b)]?.course;
+        const saved = this.savedCourse(b, course, this.sessionKey(this.curPillarId, b));
         const state = course.compact && !saved?.compact ? null : saved;
         const stage = state?.stage || (course.compact ? "practice" : "diagnostic");
         const item = course.items[state?.index];
