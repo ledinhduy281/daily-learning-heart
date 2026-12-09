@@ -50,7 +50,7 @@ Structured fields can be absent from older or model-generated records. Do not as
 
 A VA/DoD primary guideline may use `source_url` (the official HTTPS PDF), `issuer` and `version` instead of a PMID and DOI. Its rendered `url` matches `source_url`. It is cited directly, not verified through PubMed. Its teaching file starts with the same PDF URL. If the catalog declares one `secondary_source` for Block B, the next header line is that study's PMID; the study also gets its own citation. The publication gate rejects extra sources and mismatched citations.
 
-`guideline_verbatim` excerpts contain the English recommendation text, the PDF `source_url`, a positive `recommendation` number, its GRADE `strength`, and a page `locator` in `p. N` format. Theory rows use exactly one source identifier: `pmid` for existing articles or `source_url` for the guideline; `quiz_source_texts` is keyed by that identifier. Mark numeric blanks with `[[...]]` in the catalog text. Secondary evidence does not supply theory items. The scheduled Groq case generator still requires PMID-keyed excerpts and skips URL-only lessons.
+`guideline_verbatim` excerpts contain the English recommendation text, the PDF `source_url`, a positive `recommendation` number, its GRADE `strength`, and a page `locator` in `p. N` format. Theory rows use exactly one source identifier: `pmid` for existing articles or `source_url` for the guideline; `quiz_source_texts` is keyed by that identifier. Mark numeric blanks with `[[...]]` in the catalog text. Secondary evidence does not supply theory items. The published quiz uses these deterministic theory rows; the legacy case generator is not run by the daily refresh.
 
 ## Change checklist
 

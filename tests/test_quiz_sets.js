@@ -261,13 +261,8 @@ const quiet = () => {};
   assert.equal(await main({root, env: {}, date, log: quiet}), 0, "no key: nothing to do");
   assert.ok(!fs.existsSync(setPath));
 
-  const pauseWorkflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/daily_refresh.yml"), "utf8");
-  const pauseConfig = pauseWorkflow.match(/^\s*QUIZ_GENERATION_PAUSED_DATE:\s*\$\{\{\s*vars\.QUIZ_GENERATION_PAUSED_DATE\s*\|\|\s*'([^']+)'\s*\}\}\s*$/m);
-  assert.ok(pauseConfig, "the daily refresh defaults the pause date when the repo variable is unset");
-  const defaultPauseDate = pauseConfig[1];
-  assert.equal(defaultPauseDate, "2026-11-28");
-  const effectivePauseDate = repoValue => repoValue || defaultPauseDate;
-  const pausedEnv = {...env, QUIZ_GENERATION_PAUSED_DATE: effectivePauseDate("")};
+  const defaultPauseDate = "2026-11-28";
+  const pausedEnv = {...env, QUIZ_GENERATION_PAUSED_DATE: defaultPauseDate};
   const beforePause = fs.existsSync(setPath) ? fs.readFileSync(setPath, "utf8") : null;
   for (const regenerate of [false, true]) {
     const pauseLogs = [];

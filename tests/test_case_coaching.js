@@ -6,10 +6,10 @@ const ClinicalQuiz = require("../clinical_mcq");
 const {landmarkCoaching} = require("./fixtures/socratic_case_coaching");
 
 const context = {window: {}};
-for (const data of ["briefings", "quiz_sets"]) vm.runInNewContext(fs.readFileSync(require.resolve(`../data/${data}.js`), "utf8"), context);
+vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), context);
 const sourceId = "ebm-2026-11-29-p4-focused";
 const lesson = context.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === sourceId);
-const oldSet = context.window.EBM_QUIZ_SETS.sets[sourceId].find(pack => pack.set_id.endsWith("256c2df0b3b6"));
+const oldSet = require("./fixtures/nov29_landmark_quiz_set.json");
 const index = oldSet.items.findIndex(q => q.quotes?.[0].includes("landmark analysis"));
 const coachedSet = structuredClone(oldSet);
 coachedSet.items[index].coaching = landmarkCoaching();

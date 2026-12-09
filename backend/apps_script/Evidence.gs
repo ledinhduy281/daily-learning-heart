@@ -43,11 +43,10 @@ function dispatchStaleHeartSnapshots_() {
     for (const target of targets) {
       const daily = target.workflow === 'daily_refresh.yml';
       const snapshot = heartSnapshot_(target.url, now.getTime());
-      if (snapshot && snapshot[target.field] === target.date &&
-          (!daily || !heartQuizSetsMissing_(snapshot, target.date, now.getTime()))) continue;
+      if (snapshot && snapshot[target.field] === target.date) continue;
       const workflowUrl = 'https://api.github.com/repos/' + repo + '/actions/workflows/' + target.workflow;
       try {
-        if (daily && !reserveHeartQuizDispatch_(workflowUrl, headers, target.date, properties)) continue;
+        if (daily && !reserveHeartLessonDispatch_(workflowUrl, headers, target.date, properties)) continue;
         const response = UrlFetchApp.fetch(
           workflowUrl + '/dispatches',
           {
@@ -83,26 +82,7 @@ function heartSnapshot_(url, timestamp) {
   }
 }
 
-function heartQuizSetsMissing_(rotation, date, timestamp) {
-  if (!Number.isInteger(rotation.today_pillar_id) || rotation.today_pillar_id < 1) return false;
-  const lessonId = 'ebm-' + date + '-p' + rotation.today_pillar_id + '-focused';
-  try {
-    const response = UrlFetchApp.fetch(
-      'https://ledinhduy281.github.io/daily-learning-heart/data/quiz_sets.js?watchdog=' + timestamp,
-      {muteHttpExceptions: true}
-    );
-    if (response.getResponseCode() !== 200) return false;
-    const assignment = response.getContentText().match(/^\s*(?:\/\*[\s\S]*?\*\/\s*)?window\.EBM_QUIZ_SETS\s*=\s*({[\s\S]*});\s*$/);
-    const sets = assignment && JSON.parse(assignment[1]).sets;
-    if (!sets || typeof sets !== 'object' || Array.isArray(sets)) return false;
-    const packs = sets[lessonId];
-    return packs === undefined || (Array.isArray(packs) && packs.length < 3);
-  } catch (_) {
-    return false;
-  }
-}
-
-function reserveHeartQuizDispatch_(workflowUrl, headers, date, properties) {
+function reserveHeartLessonDispatch_(workflowUrl, headers, date, properties) {
   const property = 'HEART_QUIZ_DISPATCH_ATTEMPTS';
   const [lastDate, count] = (properties.getProperty(property) || '').split(':');
   const attempts = lastDate === date ? Number(count) || 0 : 0;

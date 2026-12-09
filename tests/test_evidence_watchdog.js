@@ -14,7 +14,6 @@ let lockAvailable = true;
 let locks = 0;
 let sourceDates = {};
 let dispatchResults = {};
-let packs = '{"sets":{"ebm-2026-11-24-p3-focused":[{},{},{}]}}';
 let runStatus = {workflow_runs: [{status: 'completed'}]};
 const properties = {};
 const lock = () => ({
@@ -62,8 +61,6 @@ const context = vm.createContext({
     } else {
       assert.match(url, /\?watchdog=\d+$/);
       assert.equal(options.headers, undefined, 'credentials never go to public freshness URLs');
-      if (url.includes('/data/quiz_sets.js')) return {getResponseCode: () => 200,
-        getContentText: () => '/* Generated */\nwindow.EBM_QUIZ_SETS = ' + packs + ';\n'};
       const evidence = url.includes('briefing.json');
       const date = sourceDates[evidence ? 'evidence' : 'pillar'];
       if (date instanceof Error) throw date;
@@ -76,14 +73,14 @@ const context = vm.createContext({
 });
 vm.runInContext(source, context);
 
-function check({expected = [], gets = 2, quiz = 0, runs = 0} = {}) {
+function check({expected = [], gets = 2, runs = 0} = {}) {
   calls.length = 0;
   warnings.length = 0;
   context.dispatchStaleHeartSnapshots_();
   const posts = calls.filter(entry => entry.options.method === 'post');
   const quizReads = calls.filter(entry => entry.url.includes('/data/quiz_sets.js')).length;
   const runReads = calls.filter(entry => entry.url.includes('/runs?')).length;
-  assert.equal(quizReads, quiz);
+  assert.equal(quizReads, 0, 'quiz data must never trigger a watchdog dispatch');
   assert.equal(runReads, runs);
   assert.equal(calls.length - posts.length - quizReads - runReads, gets);
   assert.deepEqual(posts.map(entry => entry.url.split('/').at(-2)), expected);
@@ -101,14 +98,14 @@ context.installEvidenceTrigger();
 assert.equal(triggers.length, 1);
 assert.equal(triggers[0].getHandlerFunction(), 'dispatchStaleHeartSnapshots_');
 sourceDates = {evidence: evidenceDate, pillar: evidenceDate};
-check({quiz: 1});
+check();
 hour = 6;
 check({gets: 0});
 hour = 23;
 check({gets: 0});
 hour = 0;
 sourceDates.evidence = '2026-11-23';
-check({expected: ['evidence_pipeline.yml'], quiz: 1});
+check({expected: ['evidence_pipeline.yml']});
 sourceDates = {evidence: evidenceDate, pillar: '2026-11-23'};
 check({expected: ['daily_refresh.yml'], runs: 1});
 sourceDates = {evidence: null, pillar: new Error('network unavailable')};
@@ -117,31 +114,30 @@ check({expected: ['evidence_pipeline.yml', 'daily_refresh.yml'], runs: 1});
 assert.match(warnings.join(' '), /could not dispatch evidence_pipeline\.yml.*HTTP 403/);
 assert.doesNotMatch(warnings.join(' '), /secret value|test-dispatch-token/);
 sourceDates = {evidence: 404, pillar: evidenceDate};
-check({expected: ['evidence_pipeline.yml'], quiz: 1});
+check({expected: ['evidence_pipeline.yml']});
 sourceDates.evidence = evidenceDate;
+sourceDates.pillar = '2026-11-23';
 dispatchResults = {};
-packs = '{"sets":{"ebm-2026-11-24-p3-focused":[{},{}],"ebm-2026-11-24-p2-focused":[{},{},{}]}}';
 for (const status of ['in_progress', 'queued', 'waiting', 'pending']) {
   runStatus = {workflow_runs: [{status}]};
-  check({quiz: 1, runs: 1});
+  check({runs: 1});
 }
 runStatus = 503;
-check({quiz: 1, runs: 1});
+check({runs: 1});
 assert.match(warnings[0], /run status returned HTTP 503/);
 runStatus = {workflow_runs: []};
-check({expected: ['daily_refresh.yml'], quiz: 1, runs: 1});
-check({quiz: 1});
+check({expected: ['daily_refresh.yml'], runs: 1});
+check();
 assert.deepEqual(properties, {HEART_QUIZ_DISPATCH_ATTEMPTS: '2026-11-24:3'});
 day++;
-sourceDates = {evidence: '2026-11-25', pillar: '2026-11-25'};
-packs = '{"sets":{}}';
-check({expected: ['daily_refresh.yml'], quiz: 1, runs: 1});
+sourceDates = {evidence: '2026-11-25', pillar: '2026-11-24'};
+check({expected: ['daily_refresh.yml'], runs: 1});
 assert.deepEqual(properties, {HEART_QUIZ_DISPATCH_ATTEMPTS: '2026-11-25:1'});
-packs = '{"sets":{}}; throw new Error("non-JSON source")';
-check({quiz: 1});
+sourceDates.pillar = '2026-11-25';
+check();
 token = '';
 check({gets: 0});
 assert.match(warnings[0], /not configured/);
 lockAvailable = false;
 check({gets: 0});
-console.log('Apps Script watchdog window, freshness, quiz top-ups, active-run guard, daily cap, and safe errors: OK');
+console.log('Apps Script watchdog window, lesson and evidence freshness, no quiz top-ups, active-run guard, daily cap, and safe errors: OK');
