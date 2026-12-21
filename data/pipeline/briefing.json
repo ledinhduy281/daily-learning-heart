@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-12-20",
+  "date": "2026-12-21",
   "sources": {
     "pubmed": {
       "status": "ok",
@@ -16,6 +16,22 @@
     }
   },
   "items": [
+    {
+      "evidence_id": "pubmed:43214575",
+      "source": "pubmed",
+      "source_id": "43214575",
+      "pmid": "43214575",
+      "title": "Sex differences in the association between smoking status and the risk of incident hypertension: A systematic review and meta-analysis.",
+      "source_date": "2026-12-05",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43214575/",
+      "journal": "Int J Cardiol Cardiovasc Risk Prev",
+      "study_type": "Journal Article, Review",
+      "topic": "hypertension_risk",
+      "evidence_type": "other_publication",
+      "journal_tier": "other_journal",
+      "evidence_score": 30,
+      "relevance_score": 100
+    },
     {
       "evidence_id": "clinicaltrials:NCT01534299",
       "source": "clinicaltrials",
@@ -353,6 +369,22 @@
       "relevance_score": 80
     },
     {
+      "evidence_id": "pubmed:43214719",
+      "source": "pubmed",
+      "source_id": "43214719",
+      "pmid": "43214719",
+      "title": "Prospective cohort randomized field study: long-term evaluation of torsemide versus furosemide in dogs with chronic myxomatous mitral valve disease stage C. The TORMIC study.",
+      "source_date": "2026-11-16",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43214719/",
+      "journal": "Vet Anim Sci",
+      "study_type": "Journal Article",
+      "topic": "valvular_endocarditis",
+      "evidence_type": "other_publication",
+      "journal_tier": "other_journal",
+      "evidence_score": 30,
+      "relevance_score": 80
+    },
+    {
       "evidence_id": "pubmed:42959484",
       "source": "pubmed",
       "source_id": "42959484",
@@ -459,38 +491,6 @@
       "journal": "Scand Cardiovasc J",
       "study_type": "Journal Article",
       "topic": "arrhythmia",
-      "evidence_type": "other_publication",
-      "journal_tier": "other_journal",
-      "evidence_score": 30,
-      "relevance_score": 60
-    },
-    {
-      "evidence_id": "pubmed:43062010",
-      "source": "pubmed",
-      "source_id": "43062010",
-      "pmid": "43062010",
-      "title": "Rehospitalizations after acute myocardial infarction in patients diagnosed by coronary angiography - the MADDEC study.",
-      "source_date": "2027-12-01",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43062010/",
-      "journal": "Scand Cardiovasc J",
-      "study_type": "Journal Article",
-      "topic": "coronary_disease",
-      "evidence_type": "other_publication",
-      "journal_tier": "other_journal",
-      "evidence_score": 30,
-      "relevance_score": 60
-    },
-    {
-      "evidence_id": "pubmed:43070332",
-      "source": "pubmed",
-      "source_id": "43070332",
-      "pmid": "43070332",
-      "title": "Time to treatment of critical hypertension within 30 minutes and obstetrical outcomes.",
-      "source_date": "2027-12-01",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43070332/",
-      "journal": "J Matern Fetal Neonatal Med",
-      "study_type": "Journal Article",
-      "topic": "hypertension_risk",
       "evidence_type": "other_publication",
       "journal_tier": "other_journal",
       "evidence_score": 30,
