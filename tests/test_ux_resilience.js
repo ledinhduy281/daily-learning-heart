@@ -188,6 +188,11 @@ assert.match(ciWorkflow, /unittest discover -s tests/);
 assert.match(ciWorkflow, /tests\/\*\.js/);
 assert.match(ciWorkflow, /pipeline\.validate_lesson/);
 
+// 6. Legacy retired AI-quiz UI and Groq quiz copy are removed from index.html
+for (const retired of ["btnNewQuizSet", "labelNewQuizSet", "newQuizStatus", "AI (Groq) soạn", "AI-written (Groq)"]) {
+  assert.equal(html.includes(retired), false, `index.html must not contain retired AI-quiz marker: ${retired}`);
+}
+
 runSwTests().then(() => {
   console.log("UX & resilience tests: OK");
 }).catch(err => {

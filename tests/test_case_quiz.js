@@ -995,7 +995,7 @@ const html = fs.readFileSync(require.resolve("../index.html"), "utf8");
 const tutorCode = html.match(/const SocraticTutor = \{[\s\S]*?\n    \};/)[0];
 const escapeHtmlCode = html.match(/    function escapeHtml\(str\) \{[\s\S]*?\n    \}/)[0];
 const escapeHtml = vm.runInNewContext(escapeHtmlCode + ";escapeHtml");
-const nodes = {btnNewQuizSet: {style: {}}, labelNewQuizSet: {}};
+const nodes = {};
 const App = {selected: generated};
 const tutor = vm.runInNewContext(escapeHtmlCode + "\n" + tutorCode + ";SocraticTutor", {
   App, CaseQuiz, ClinicalQuiz: quiz, document: {getElementById: id => nodes[id]},
@@ -1091,12 +1091,6 @@ for (const lang of ["vi", "en"]) {
   assert.doesNotMatch(completion, /socratic-question-card/);
   App.currentLang = lang;
   tutor.getSession = () => turn.state;
-  for (const remaining of [2, 0]) {
-    tutor.quizSets.remaining = () => remaining;
-    tutor.renderUI();
-    assert.equal(nodes.btnNewQuizSet.disabled, remaining === 0);
-    assert.equal(nodes.labelNewQuizSet.textContent,
-      vi ? `Tạo câu hỏi mới bằng AI (còn ${remaining} lượt)` : `New AI questions (${remaining} left)`);
-  }
+  tutor.renderUI();
 }
 console.log("Case quiz checks passed (grounding, fallback, mixed set, bilingual, AI label).");

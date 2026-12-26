@@ -181,7 +181,7 @@ const guidelineHelpers = ["isOfficialGuidelineUrl", "guidelinePdfLink"].map(name
 const escape = vm.runInNewContext(escapeHtml + ";escapeHtml");
 const nodes = {
   socraticCourse: {hidden: true}, socraticTutorSection: {toggleAttribute() {}},
-  socraticPhaseBadge: {}, socraticSubText: {}, labelStartSocratic: {}, labelNewQuizSet: {}, btnNewQuizSet: {style: {}},
+  socraticPhaseBadge: {}, socraticSubText: {}, labelStartSocratic: {},
 };
 const App = {currentLang: "vi", selected: {...lesson, lesson_format: "legacy", id: "course-demo"}};
 let saved;
@@ -199,7 +199,6 @@ const buildTutor = () => {
 let tutor = buildTutor();
 tutor.renderUI();
 assert.equal(nodes.socraticCourse.hidden, false);
-assert.equal(nodes.labelNewQuizSet.textContent, "Tạo câu hỏi mới bằng AI (còn 2 lượt)");
 tutor.startIfIdle();
 const key = tutor.sessionKey(1, App.selected);
 const markup = () => nodes.socraticCourse.innerHTML;
@@ -426,16 +425,13 @@ assert.equal(tutor.getSession(8, replacement).started, false, "replacing a PMID 
 App.selected = today;
 App.currentLang = "vi";
 sandbox.window.EBM_QUIZ_SETS = data.window.EBM_QUIZ_SETS;
-nodes.newQuizStatus = {hidden: false, textContent: "A previous set was opened"};
 const legacyTheory = {started: true, answered_count: 2, correct_count: 1,
   subskills: [{id: "risk", level: 2, checks: 2}], messages: [{role: "user", text: "Selected B"}]};
 tutor.store[today.id] = legacyTheory;
 tutor.saveStore();
 tutor.renderUI();
 assert.equal(nodes.labelStartSocratic.textContent, "Bắt đầu ôn tập");
-assert.equal(nodes.btnNewQuizSet.style.display, "none");
-assert.equal(nodes.newQuizStatus.hidden, true);
-assert.equal(nodes.newQuizStatus.textContent, "");
+assert.doesNotMatch(html, /btnNewQuizSet|newQuizStatus|AI \(Groq\) soạn|AI-written \(Groq\)/);
 assert.match(nodes.socraticSubText.textContent, /câu lý thuyết dựa trên trích đoạn/);
 tutor.startIfIdle();
 const localKey = tutor.sessionKey(1, today);
