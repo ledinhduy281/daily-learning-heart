@@ -69,6 +69,7 @@
   <!-- Inter (Circular analogue per design.md) & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
   <!-- FontAwesome 6 Icons -->
@@ -76,11 +77,11 @@
 
   <!-- KaTeX CSS & JS for LaTeX Math Rendering -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
 
   <!-- Marked.js for Markdown parsing -->
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 
   <!-- Seeded Briefings Data -->
   <script src="data/briefings.js"></script>
@@ -4030,7 +4031,62 @@
       }
     }
 
+    .skip-link {
+      position: fixed;
+      left: -9999px;
+      top: 10px;
+      z-index: 1300;
+    }
+
+    .skip-link:focus-visible {
+      left: 12px;
+      background: var(--color-primary);
+      color: var(--color-on-primary);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      text-decoration: none;
+      box-shadow: var(--shadow-2);
+    }
+
+    .reading-progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: var(--color-primary);
+      transform: scaleX(0);
+      transform-origin: 0 50%;
+      pointer-events: none;
+      z-index: 1200;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      @supports (animation-timeline: scroll()) {
+        @keyframes dlh-reading-progress {
+          from { transform: scaleX(0); }
+          to { transform: scaleX(1); }
+        }
+        .reading-progress-bar {
+          animation: dlh-reading-progress auto linear;
+          animation-timeline: scroll(root block);
+        }
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      .reading-progress-bar {
+        display: none;
+      }
+    }
+
     @media print {
+      .skip-link,
+      .reading-progress-bar,
       header.nav-bar-light,
       .mode-rotation-section,
       .history-diagram-strip,
@@ -4065,6 +4121,8 @@
   </style>
 </head>
 <body>
+  <a href="#readingConsole" class="skip-link" id="skipToContentLink">Chuyển đến nội dung chính</a>
+  <div id="readingProgressBar" class="reading-progress-bar" aria-hidden="true"></div>
 
   <!-- ========================================================================
        TOP NAVBAR
@@ -4085,7 +4143,7 @@
         </div>
       </div>
 
-      <div class="nav-right">
+      <nav class="nav-right" id="primaryNav" aria-label="Điều hướng chính">
         <div class="segmented-control" id="studyTabs" role="tablist" aria-label="Nội dung học">
           <button type="button" class="segmented-btn active" id="tabStudyHome" role="tab" aria-controls="homeTabPanel" aria-selected="true">Trang chủ</button>
           <button type="button" class="segmented-btn" id="tabReviewQuiz" role="tab" aria-controls="quizTabPanel" aria-selected="false" tabindex="-1">Trắc Nghiệm Ôn Tập</button>
@@ -4119,7 +4177,7 @@
           <i class="fa-solid fa-rotate" id="iconRefreshToday"></i>
           <span id="labelRefreshToday">Cập Nhật Hôm Nay</span>
         </button>
-      </div>
+      </nav>
     </div>
   </header>
 
@@ -5388,6 +5446,26 @@
       if ("serviceWorker" in navigator && !isFileOrigin()) {
         navigator.serviceWorker.register("offline.js").catch(() => {});
       }
+      const progressBar = document.getElementById("readingProgressBar");
+      const supportsScrollTimeline = Boolean(window.CSS && CSS.supports && CSS.supports("animation-timeline", "scroll()"));
+      const prefersReducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      if (progressBar && !supportsScrollTimeline && !prefersReducedMotion) {
+        let ticking = false;
+        const updateProgress = () => {
+          ticking = false;
+          const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+          const ratio = scrollable > 0 ? Math.max(0, Math.min(1, window.scrollY / scrollable)) : 0;
+          progressBar.style.transform = `scaleX(${ratio})`;
+        };
+        const scheduleProgress = () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(updateProgress);
+        };
+        window.addEventListener("scroll", scheduleProgress, { passive: true });
+        window.addEventListener("resize", scheduleProgress, { passive: true });
+        updateProgress();
+      }
     });
 
     async function loadDailyEvidence() {
@@ -6198,6 +6276,9 @@
       renderCloudSync();
 
       document.getElementById("labelHistoryPillarSelect").textContent = t("historySelectLabel");
+      setTxt("#skipToContentLink", isVi ? "Chuyển đến nội dung chính" : "Skip to main content");
+      const primaryNavEl = document.getElementById("primaryNav");
+      if (primaryNavEl) primaryNavEl.setAttribute("aria-label", isVi ? "Điều hướng chính" : "Primary navigation");
       Dom.searchBriefingInput.placeholder = t("searchPlaceholder");
 
       const chips = Dom.historyFilterStrip.querySelectorAll(".filter-tag-chip");
@@ -6552,6 +6633,112 @@
     /* ========================================================================
        READING CONSOLE: HEADER, GUIDELINE EVOLUTION, TRIALS, PEARLS, MARKDOWN
        ======================================================================== */
+    function renderFallbackMarkdown(md) {
+      const formatInline = (raw) => {
+        const codes = [];
+        let text = escapeHtml(String(raw || ""));
+        text = text.replace(/`([^`]+)`/g, (_, code) => {
+          const token = `\u0000CODE${codes.length}\u0000`;
+          codes.push(`<code>${code}</code>`);
+          return token;
+        });
+        text = text.replace(/\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)/g, (match, label, rawUrl) => {
+          const url = rawUrl.replace(/&amp;/g, "&").trim();
+          if (!/^https?:\/\//i.test(url)) return label;
+          return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        });
+        text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+        text = text.replace(/(^|[^\*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+        return text.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codes[Number(idx)] || "");
+      };
+
+      const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
+      const out = [];
+      let listTag = null;
+      let quoteLines = [];
+      let paraLines = [];
+
+      const closeList = () => {
+        if (listTag) {
+          out.push(`</${listTag}>`);
+          listTag = null;
+        }
+      };
+      const flushQuote = () => {
+        if (quoteLines.length) {
+          out.push(`<blockquote>${quoteLines.map(formatInline).join("<br>")}</blockquote>`);
+          quoteLines = [];
+        }
+      };
+      const flushPara = () => {
+        if (paraLines.length) {
+          out.push(`<p>${paraLines.map(formatInline).join("<br>")}</p>`);
+          paraLines = [];
+        }
+      };
+      const flushAll = () => {
+        flushPara();
+        flushQuote();
+        closeList();
+      };
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          flushAll();
+          continue;
+        }
+        if (/^([-*_]){3,}$/.test(trimmed)) {
+          flushAll();
+          out.push("<hr>");
+          continue;
+        }
+        const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (heading) {
+          flushAll();
+          const level = Math.max(2, Math.min(4, heading[1].length));
+          out.push(`<h${level}>${formatInline(heading[2].trim())}</h${level}>`);
+          continue;
+        }
+        const quote = trimmed.match(/^>\s?(.*)$/);
+        if (quote) {
+          flushPara();
+          closeList();
+          quoteLines.push(quote[1]);
+          continue;
+        }
+        const ul = line.match(/^\s*[-*]\s+(.+)$/);
+        if (ul) {
+          flushPara();
+          flushQuote();
+          if (listTag !== "ul") {
+            closeList();
+            out.push("<ul>");
+            listTag = "ul";
+          }
+          out.push(`<li>${formatInline(ul[1])}</li>`);
+          continue;
+        }
+        const ol = line.match(/^\s*\d+\.\s+(.+)$/);
+        if (ol) {
+          flushPara();
+          flushQuote();
+          if (listTag !== "ol") {
+            closeList();
+            out.push("<ol>");
+            listTag = "ol";
+          }
+          out.push(`<li>${formatInline(ol[1])}</li>`);
+          continue;
+        }
+        flushQuote();
+        closeList();
+        paraLines.push(trimmed);
+      }
+      flushAll();
+      return out.join("\n");
+    }
+
     function displayCurrentBriefing() {
       const b = App.selected;
       if (!b) return;
@@ -6614,7 +6801,7 @@
           });
         }
       } else {
-        Dom.articleRenderedBody.innerText = markdownClean;
+        Dom.articleRenderedBody.innerHTML = renderFallbackMarkdown(markdownClean);
       }
 
       renderSources(b);
@@ -7791,13 +7978,27 @@
       });
       Dom.btnSubmitFeedbackReport.addEventListener("click", submitFeedbackReportModal);
 
-      // Escape key closes open dialogs (My Account / Feedback Report)
+      // Escape key closes open dialogs (My Account / Feedback Report); "/" focuses search
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
           if (Dom.myAccountModal.classList.contains("active")) {
             closeMyAccountModal();
           } else if (Dom.feedbackReportModal.classList.contains("active")) {
             closeFeedbackReportModal();
+          }
+        } else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const active = document.activeElement;
+          const tag = active && active.tagName ? active.tagName.toUpperCase() : "";
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (active && active.isContentEditable)) return;
+          if (!Dom.searchBriefingInput) return;
+          e.preventDefault();
+          const homePanel = document.getElementById("homeTabPanel");
+          if (homePanel && homePanel.hidden && typeof showStudyTab === "function") {
+            showStudyTab("tabStudyHome");
+          }
+          Dom.searchBriefingInput.focus();
+          if (typeof Dom.searchBriefingInput.select === "function") {
+            Dom.searchBriefingInput.select();
           }
         }
       });

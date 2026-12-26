@@ -1,4 +1,5 @@
-const CACHE = "daily-learning-heart-shell-v4";
+const CACHE = "daily-learning-heart-shell-v5";
+const NETWORK_TIMEOUT_MS = 3500;
 const root = self.registration.scope;
 const shell = new Map([
   "", "index.html", "data/briefings.js", "data/quiz_sets.js", "device_profile.js", "sync_config.js", "cloud_sync.js", "search_ranking.js",
@@ -28,14 +29,37 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET" || url.origin !== self.location.origin || !key) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    const stored = await cache.match(key);
+    const networkPromise = fetch(event.request).then(response => {
+      if (response && response.ok) {
+        cache.put(key, response.clone()).catch(() => {});
+      }
+      return response;
+    });
+    if (!stored) {
+      return await networkPromise;
+    }
+    let timerId;
+    let timedOut = false;
+    const timeoutPromise = new Promise(resolve => {
+      timerId = setTimeout(() => {
+        timedOut = true;
+        resolve(null);
+      }, NETWORK_TIMEOUT_MS);
+    });
     try {
-      const response = await fetch(event.request);
-      if (response.ok) await cache.put(key, response.clone()).catch(() => {});
+      const response = await Promise.race([networkPromise, timeoutPromise]);
+      if (timedOut) {
+        if (typeof event.waitUntil === "function") {
+          event.waitUntil(networkPromise.catch(() => {}));
+        }
+        return stored;
+      }
       return response;
     } catch (error) {
-      const stored = await cache.match(key);
-      if (stored) return stored;
-      throw error;
+      return stored;
+    } finally {
+      clearTimeout(timerId);
     }
   })());
 });
