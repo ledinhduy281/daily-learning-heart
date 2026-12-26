@@ -413,7 +413,7 @@ const legacyOfflineKey = `${today.id}#offline-theory`;
 tutor.store[legacyOfflineKey] = {course: {compact: true, stage: "mastered"}};
 assert.notEqual(tutor.sessionKey(1, today), legacyOfflineKey);
 assert.equal(tutor.getSession(1, today).started, false, "VA/DoD must not inherit a passed CKD assessment");
-const stable = bundle.focused_lessons["8"];
+const stable = bundle.briefings.find(b => b.id === "ebm-2026-12-03-p8-focused");
 const stableKey = `${stable.id}#offline-theory`;
 tutor.store[stableKey] = {course: {compact: true, stage: "mastered"}};
 assert.equal(tutor.getSession(8, stable).started, true, "unchanged PMID lessons keep their offline progress");

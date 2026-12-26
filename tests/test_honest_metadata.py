@@ -14,9 +14,7 @@ PAID_MODEL_MARKERS = ("gemini", "gpt-", "deep-research", "claude", "groq")
 
 
 def read_bundle(path: Path) -> dict:
-    raw = path.read_text(encoding="utf-8")
-    prefix = "window.EBM_BRIEFINGS_DATA = "
-    return json.loads(raw[raw.index(prefix) + len(prefix):].strip().rstrip(";"))
+    return app.parse_briefings_bundle(path.read_text(encoding="utf-8"))
 
 
 def assert_truthful_bundle(test: unittest.TestCase, payload: dict) -> None:

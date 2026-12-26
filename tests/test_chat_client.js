@@ -241,8 +241,8 @@ async function checkFocusedPastedQuestions() {
     );
     assert.match(markdown, evidence);
   }
-  const staree = Object.values(bundle.focused_lessons).find(b => b.primary_source?.pmid === '42670961');
-  const poet = Object.values(bundle.focused_lessons).find(b => b.primary_source?.pmid === '42663314');
+  const staree = bundle.briefings.find(b => b.id === 'ebm-2026-11-27-p2-focused');
+  const poet = bundle.briefings.find(b => b.id === 'ebm-2026-12-02-p7-focused');
   for (const [lang, question, evidence] of [
     ['en', 'How many antibiotic-free days did POET II find?', /13 additional days alive without antibiotics/],
     ['en', 'How many days alive without antibiotics did POET II report?', /13 additional days alive without antibiotics/],
@@ -272,7 +272,7 @@ async function checkFocusedPastedQuestions() {
     );
     assert.match(markdown, evidence);
   }
-  const afPci = bundle.focused_lessons['4'];
+  const afPci = bundle.briefings.find(b => b.id === 'ebm-2026-11-29-p4-focused');
   for (const [lang, question, expected] of [
     ['en', 'What was the hazard ratio for major bleeding with DOAC plus P2Y12 compared with VKA plus DAPT?', ['0.48']],
     ['vi', 'HR của chảy máu nặng theo TIMI với DOAC cộng P2Y12 so với VKA cộng DAPT là bao nhiêu?', ['0,48']],

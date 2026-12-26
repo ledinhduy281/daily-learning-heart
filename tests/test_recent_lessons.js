@@ -26,12 +26,12 @@ assert.equal(arni.primary_source.pmid, "43012096");
 for (const lang of ["vi", "en"]) assert.ok(arni.teaching[lang].mechanism.length);
 const datedPci = bundle.briefings.find(lesson => lesson.id === "ebm-2026-11-28-p3-focused");
 assert.ok(datedPci.teaching.vi.mechanism.length);
-const afPci = bundle.focused_lessons["4"];
+const afPci = bundle.briefings.find(lesson => lesson.id === "ebm-2026-11-29-p4-focused");
 assert.equal(afPci.primary_source.pmid, "42669062");
 for (const lang of ["vi", "en"]) assert.ok(afPci.teaching[lang].mechanism.length);
 const datedBproad = bundle.briefings.find(lesson => lesson.id === "ebm-2026-11-25-p10-focused");
 assert.ok(datedBproad.teaching.vi.mechanism.length);
-const poet = bundle.focused_lessons[7];
+const poet = bundle.briefings.find(lesson => lesson.id === "ebm-2026-12-02-p7-focused");
 assert.equal(poet.primary_source.pmid, "42663314");
 for (const [lang, heading] of [["vi", "Cơ sở sinh lý bệnh"], ["en", "Pathophysiology"]]) {
   const walkthrough = context.renderTeachingSections(poet, lang === "vi", "source_summary");
@@ -47,11 +47,30 @@ const pillar9 = bundle.focused_lessons["9"];
 assert.equal(pillar9.primary_source.pmid, "42910416");
 assert.ok(pillar9.teaching.vi.mechanism.length);
 const datedStaree = bundle.briefings.find(lesson => lesson.id === "ebm-2026-11-27-p2-focused");
-for (const staree of [bundle.focused_lessons["2"], datedStaree]) {
-  assert.equal(staree.primary_source.pmid, "42670961");
-  for (const lang of ["vi", "en"]) assert.ok(staree.teaching[lang].mechanism.length);
+assert.equal(datedStaree.primary_source.pmid, "42670961");
+for (const lang of ["vi", "en"]) assert.ok(datedStaree.teaching[lang].mechanism.length);
+// Verify all 5 refreshed v6 templates (P2, P3, P4, P7, P8)
+const v6Expect = [
+  ["2", "42998308", "Vì sao phối hợp sớm statin–ezetimibe hạ LDL-C nhanh hơn", "Why early statin–ezetimibe combination lowers LDL-C faster"],
+  ["3", "42895015", "Vì sao troponin siêu nhạy tại chỗ rút ngắn thời gian loại trừ", "Why point-of-care high-sensitivity troponin speeds rule-out"],
+  ["4", "42866879", "Vì sao ức chế yếu tố XIa nhắm tách huyết khối khỏi cầm máu", "Why Factor XIa inhibition aims to separate thrombosis from hemostasis"],
+  ["7", "43074159", "Vì sao hở van ba lá nặng gây vòng xoắn suy tim phải", "Why severe tricuspid regurgitation drives right heart failure"],
+  ["8", "42974684", "Vì sao làm im lặng gene TTR sớm giúp bảo tồn cơ tim lâu dài", "Why early TTR gene silencing preserves myocardium over time"],
+];
+for (const [pid, pmid, viHead, enHead] of v6Expect) {
+  const tpl = bundle.focused_lessons[pid];
+  assert.equal(tpl.lesson_version, 6);
+  assert.equal(tpl.primary_source.pmid, pmid);
+  assert.ok(tpl.quiz_items.length >= 3, `P${pid} quiz_items`);
+  for (const [lang, head] of [["vi", viHead], ["en", enHead]]) {
+    const htmlOut = context.renderTeachingSections(tpl, lang === "vi", "source_summary");
+    assert.ok(htmlOut.includes(`<h3>${head}</h3>`), `P${pid} ${lang} heading`);
+    for (const key of ["summary", "mechanism", "evidence_shift", "application", "pitfalls", "design", "findings", "limits"]) {
+      assert.ok(tpl.teaching[lang][key].length >= 2, `P${pid} ${lang} ${key}`);
+    }
+  }
 }
-const lessons = [...templates, datedPci, datedStaree, datedBproad];
+const lessons = [...templates, datedPci, datedStaree, afPci, poet, datedBproad];
 assert.match(html, /id="trialsSection">\s*<div[^>]*id="trialsSectionHeading">\s*<span id="trialsSectionTitle">[^<]*<\/span>\s*<\/div>\s*<div[^>]*id="trialsGridDeck">/);
 const refBox = /<div class="guideline-ref-box current">[\s\S]*?\n\s+<\/div>/;
 for (const lesson of lessons) for (const isVi of [true, false]) {
@@ -167,6 +186,7 @@ for (const [isVi, label, note] of [
   assert.match(blockB, /pubmed\.ncbi\.nlm\.nih\.gov\/42842238/);
   assert.ok(!blockB.includes(quote));
 }
+assert.equal(bundle.shared_content, undefined, "data/briefings.js must self-hydrate and delete shared_content");
 assert.equal(context.renderSourceExcerpt({...guideline.source_excerpts[0], source_url: "https://evil.example/"}, false), "");
 const ClinicalQuiz = require("../clinical_mcq.js");
 const {todayLesson} = require("../generate_quiz_sets.js");

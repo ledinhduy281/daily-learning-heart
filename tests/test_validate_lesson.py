@@ -183,7 +183,7 @@ class LessonGateTests(unittest.TestCase):
         self.assertEqual(bundle, previous)
 
     def test_cli_exits_nonzero_for_invalid_publish_candidate(self):
-        day = "2026-11-25"
+        day = "2026-12-26"
         lesson = build_recent_lesson(get_pillar_for_date(date.fromisoformat(day)), day)
         bundle = {"rotation_state": {"last_updated": day}, "briefings": [lesson],
                   "focused_lessons": build_recent_templates(PILLARS)}

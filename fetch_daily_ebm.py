@@ -1517,19 +1517,111 @@ def refresh_today_briefing(
         }
 
 
+_SHARED_BRIEFING_FIELDS = (
+    "title_vi", "title_en", "topic_focus_vi", "topic_focus_en",
+    "disclaimer_vi", "disclaimer_en",
+    "primary_source", "secondary_source", "pubmed_anchors",
+    "teaching", "source_excerpts", "quiz_items", "quiz_source_texts",
+    "guideline_evolution", "landmark_trials", "pearls",
+    "part1_vi_markdown", "part2_en_markdown",
+)
+
+_HYDRATE_BUNDLE_JS = (
+    "(function(d){var s=d&&d.shared_content;if(!s)return;"
+    "var h=function(b){if(!b||!b._shared_ref)return b;var m=s[b._shared_ref];if(!m)return b;"
+    "var r={};for(var k in m)r[k]=m[k];for(var k in b)if(k!==\"_shared_ref\")r[k]=b[k];return r;};"
+    "if(Array.isArray(d.briefings))d.briefings=d.briefings.map(h);"
+    "if(d.focused_lessons)for(var p in d.focused_lessons)d.focused_lessons[p]=h(d.focused_lessons[p]);"
+    "delete d.shared_content;})(window.EBM_BRIEFINGS_DATA);\n"
+)
+
+
+def hydrate_briefings_bundle(payload: dict) -> dict:
+    """Expand `_shared_ref` entries using `shared_content` and remove the lookup table."""
+    shared = payload.get("shared_content")
+    if not isinstance(shared, dict):
+        return payload
+
+    def _expand(item):
+        if not isinstance(item, dict):
+            return item
+        ref = item.get("_shared_ref")
+        if not ref or ref not in shared:
+            return item
+        merged = {**copy.deepcopy(shared[ref]), **{k: v for k, v in item.items() if k != "_shared_ref"}}
+        return merged
+
+    out = {k: v for k, v in payload.items() if k != "shared_content"}
+    if isinstance(payload.get("briefings"), list):
+        out["briefings"] = [_expand(b) for b in payload["briefings"]]
+    if isinstance(payload.get("focused_lessons"), dict):
+        out["focused_lessons"] = {p: _expand(b) for p, b in payload["focused_lessons"].items()}
+    return out
+
+
+def parse_briefings_bundle(raw: str) -> dict:
+    """Parse either plain or self-hydrating `data/briefings.js` content."""
+    prefix = "window.EBM_BRIEFINGS_DATA = "
+    idx = raw.find(prefix)
+    if idx == -1:
+        raise ValueError("Briefing bundle assignment is missing")
+    data, _ = json.JSONDecoder().raw_decode(raw, idx + len(prefix))
+    return hydrate_briefings_bundle(data)
+
+
+def _deduplicate_bundle_payload(payload: dict) -> dict:
+    """Factor verbatim repeated content blocks across briefings and templates into `shared_content`."""
+    briefings = payload.get("briefings") or []
+    templates = payload.get("focused_lessons") or {}
+    digests: dict[int, tuple[str, dict]] = {}
+    counts: dict[str, int] = {}
+
+    def _register(item):
+        if not isinstance(item, dict):
+            return
+        shared = {k: item[k] for k in _SHARED_BRIEFING_FIELDS if k in item}
+        if not shared:
+            return
+        blob = json.dumps(shared, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        digest = hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
+        digests[id(item)] = (digest, shared)
+        counts[digest] = counts.get(digest, 0) + 1
+
+    for b in briefings:
+        _register(b)
+    for t in templates.values():
+        _register(t)
+
+    shared_content: dict[str, dict] = {}
+
+    def _compact(item):
+        info = digests.get(id(item))
+        if not info:
+            return item
+        digest, shared = info
+        if counts.get(digest, 0) < 2:
+            return item
+        if digest not in shared_content:
+            shared_content[digest] = shared
+        compact = {k: v for k, v in item.items() if k not in shared}
+        compact["_shared_ref"] = digest
+        return compact
+
+    out = dict(payload)
+    out["briefings"] = [_compact(b) for b in briefings]
+    if isinstance(templates, dict):
+        out["focused_lessons"] = {p: _compact(t) for p, t in templates.items()}
+    if shared_content:
+        out["shared_content"] = shared_content
+    return out
+
+
 def load_existing_briefings() -> list:
     if not BRIEFINGS_JS_PATH.exists():
         return []
     raw = BRIEFINGS_JS_PATH.read_text(encoding="utf-8")
-    prefix = "window.EBM_BRIEFINGS_DATA = "
-    idx = raw.find(prefix)
-    if idx == -1:
-        return []
-    json_part = raw[idx + len(prefix):].strip()
-    if json_part.endswith(";"):
-        json_part = json_part[:-1].strip()
     try:
-        data = json.loads(json_part)
+        data = parse_briefings_bundle(raw)
         return data.get("briefings", [])
     except Exception as exc:
         print(f"[Warning] Failed to parse existing briefings.js: {exc}", file=sys.stderr)
@@ -1547,10 +1639,13 @@ def save_briefings_js(briefings: list, rotation_state: dict) -> None:
         "focused_lessons": build_recent_templates(PILLARS),
         "briefings": [with_truthful_provenance(b) for b in briefings],
     }
+    compact_payload = _deduplicate_bundle_payload(payload)
+    hydrate = _HYDRATE_BUNDLE_JS if "shared_content" in compact_payload else ""
     js_content = (
         "// Auto-generated by fetch_daily_ebm.py — curated cardiology briefings with PubMed/DOI citation lookups; "
         "model_used \"none\" means no AI model.\n"
-        f"window.EBM_BRIEFINGS_DATA = {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))};\n"
+        f"window.EBM_BRIEFINGS_DATA = {json.dumps(compact_payload, ensure_ascii=False, separators=(',', ':'))};\n"
+        f"{hydrate}"
     )
     _atomic_write_text(BRIEFINGS_JS_PATH, js_content)
     print(f"[Saved] Updated {BRIEFINGS_JS_PATH} with {len(briefings)} briefings.")

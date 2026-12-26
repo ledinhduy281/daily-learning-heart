@@ -180,7 +180,7 @@ class EvidenceWorkflowTests(unittest.TestCase):
         rotation = data / "rotation_state.json"
         (data / "quiz_sets.js").write_text('window.EBM_QUIZ_SETS = {"sets": {}};\n')
         dates = [datetime.strptime(d, "%Y-%m-%d").date()
-                 for d in (GATE_START_DATE, "2026-11-26", "2026-11-27", "2026-11-28")]
+                 for d in (GATE_START_DATE, "2026-12-26", "2026-12-27", "2026-12-28")]
         with patch.object(lesson_generation, "fetch_article", return_value=None):
             rollout, prior, first, second = [lesson_generation.build_open_lesson(get_pillar_for_date(d), d.isoformat())
                                              for d in dates]

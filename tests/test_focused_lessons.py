@@ -14,7 +14,7 @@ from pipeline.validate_lesson import validate_lesson
 
 
 def read_bundle(path):
-    return json.loads(path.read_text(encoding="utf-8").split("window.EBM_BRIEFINGS_DATA = ", 1)[1].strip().rstrip(";"))
+    return app.parse_briefings_bundle(path.read_text(encoding="utf-8"))
 
 
 class FocusedLessonTests(unittest.TestCase):

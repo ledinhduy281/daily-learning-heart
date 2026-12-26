@@ -3,7 +3,7 @@ const vm = require("node:vm");
 
 const browser = {window: {}};
 vm.runInNewContext(fs.readFileSync(require.resolve("../../data/briefings.js"), "utf8"), browser);
-const lesson = browser.window.EBM_BRIEFINGS_DATA.focused_lessons["2"];
+const lesson = browser.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-11-27-p2-focused");
 const pmid = lesson.primary_source.pmid;
 const excerpts = lesson.quiz_source_texts[pmid];
 const quote = excerpts.find(t => t.includes("hazard ratio"));

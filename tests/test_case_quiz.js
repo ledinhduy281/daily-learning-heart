@@ -7,7 +7,7 @@ const quiz = require("../clinical_mcq.js");
 
 const scope = {window: {}};
 vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), scope);
-const lesson = scope.window.EBM_BRIEFINGS_DATA.focused_lessons["2"];
+const lesson = scope.window.EBM_BRIEFINGS_DATA.briefings.find(b => b.id === "ebm-2026-11-27-p2-focused");
 const pmid = lesson.primary_source.pmid;
 const quote = lesson.quiz_source_texts[pmid].find(t => t.includes("hazard ratio"));
 const options = labels => labels.map(t => ({vi: t, en: t}));

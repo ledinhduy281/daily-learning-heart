@@ -21,11 +21,17 @@ GUIDELINE_PDF = ("https://www.healthquality.va.gov/HEALTHQUALITY/guidelines/CD/h
                  "HTN-CPG_2026-Guideline_final_20261027.pdf")
 
 
+def _archived_briefing(briefing_id):
+    import fetch_daily_ebm as app
+    bundle = app.parse_briefings_bundle(app.BRIEFINGS_JS_PATH.read_text(encoding="utf-8"))
+    return next(b for b in bundle["briefings"] if b.get("id") == briefing_id)
+
+
 class RecentLessonTests(unittest.TestCase):
     def test_sparse_theory_refresh_adds_verbatim_pubmed_sentence_without_a_model(self):
         import fetch_daily_ebm as app
 
-        date = "2026-12-04"
+        date = "2027-01-03"
         pillar = PILLARS[8]
         reviewed = SOURCES[9]
         fixture = Path(__file__).with_name("fixtures").joinpath("pubmed_42910416.xml").read_bytes()
@@ -135,15 +141,15 @@ class RecentLessonTests(unittest.TestCase):
             with self.subTest(pid=pid):
                 self.assertIn(source["kind"], PRIORITY)
                 self.assertTrue(is_recent(source))
-                self.assertGreaterEqual(source["online_date"], "2026-08-24")
+                self.assertGreaterEqual(source["online_date"], "2026-09-25")
         self.assertFalse(is_recent({**SOURCES[2], "online_date": "2022-08-27"}))
-        self.assertEqual(source_age_days(SOURCES[10]), 13)
+        self.assertEqual(source_age_days(SOURCES[10]), 44)
 
     def test_lessons_and_templates_pass_the_gate_in_both_languages(self):
         for pillar in PILLARS:
-            lesson = build_recent_lesson(pillar, "2026-11-26")
+            lesson = build_recent_lesson(pillar, RECENT_EDITION_DATE)
             with self.subTest(pid=pillar["id"]):
-                validate_lesson(lesson, pillar, "2026-11-26")
+                validate_lesson(lesson, pillar, RECENT_EDITION_DATE)
                 source = lesson["primary_source"]
                 if "source_url" in source:
                     self.assertEqual(lesson["pubmed_anchors"][0]["url"], GUIDELINE_PDF)
@@ -166,8 +172,52 @@ class RecentLessonTests(unittest.TestCase):
         for pillar in PILLARS:
             validate_lesson(templates[str(pillar["id"])], pillar, RECENT_EDITION_DATE, fallback=True)
 
+    def test_refreshed_v6_pillars_have_depth_and_three_independent_theory_items(self):
+        from focused_quiz import theory_count
+
+        expected = {
+            2: ("42998308", "Vì sao phối hợp sớm statin–ezetimibe hạ LDL-C nhanh hơn", "Why early statin–ezetimibe combination lowers LDL-C faster"),
+            3: ("42895015", "Vì sao troponin siêu nhạy tại chỗ rút ngắn thời gian loại trừ", "Why point-of-care high-sensitivity troponin speeds rule-out"),
+            4: ("42866879", "Vì sao ức chế yếu tố XIa nhắm tách huyết khối khỏi cầm máu", "Why Factor XIa inhibition aims to separate thrombosis from hemostasis"),
+            7: ("43074159", "Vì sao hở van ba lá nặng gây vòng xoắn suy tim phải", "Why severe tricuspid regurgitation drives right heart failure"),
+            8: ("42974684", "Vì sao làm im lặng gene TTR sớm giúp bảo tồn cơ tim lâu dài", "Why early TTR gene silencing preserves myocardium over time"),
+        }
+        for pid, (pmid, vi_head, en_head) in expected.items():
+            with self.subTest(pid=pid):
+                lesson = build_recent_lesson(PILLARS[pid - 1], RECENT_EDITION_DATE)
+                self.assertEqual(lesson["lesson_version"], 6)
+                self.assertEqual(lesson["primary_source"]["pmid"], pmid)
+                self.assertGreaterEqual(theory_count(lesson["quiz_items"]), 3)
+                validate_lesson(lesson, PILLARS[pid - 1], RECENT_EDITION_DATE)
+                for lang, field, head in (("vi", "part1_vi_markdown", vi_head), ("en", "part2_en_markdown", en_head)):
+                    self.assertEqual(tuple(lesson["teaching"][lang]), recent_lessons.DEPTH_SECTIONS)
+                    block_a, _ = lesson[field].split("## Block B")
+                    self.assertIn(f"### {head}\n", block_a)
+
+    def test_bundle_deduplication_round_trips_identically(self):
+        import fetch_daily_ebm as app
+        from tempfile import TemporaryDirectory
+
+        templates = build_recent_templates(PILLARS)
+        b1 = build_recent_lesson(PILLARS[0], "2026-12-26")
+        b2 = build_recent_lesson(PILLARS[0], "2026-12-26")
+        b2["id"] = "ebm-2027-01-05-p1-focused"
+        b2["date"] = "2027-01-05"
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "briefings.js"
+            with patch.object(app, "BRIEFINGS_JS_PATH", path):
+                app.save_briefings_js([b1, b2], {"last_updated": "2027-01-05"})
+            raw = path.read_text(encoding="utf-8")
+            self.assertIn("shared_content", raw)
+            self.assertIn("delete d.shared_content", raw)
+            hydrated = app.parse_briefings_bundle(raw)
+        self.assertNotIn("shared_content", hydrated)
+        self.assertEqual(hydrated["focused_lessons"]["1"], templates["1"])
+        self.assertEqual(hydrated["briefings"][0], b1)
+        self.assertEqual(hydrated["briefings"][1], b2)
+
     def test_intracoronary_imaging_walkthrough_keeps_depth_in_block_a(self):
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         self.assertEqual(lesson["primary_source"]["pmid"], "42747372")
         for lang, field in (("vi", "part1_vi_markdown"), ("en", "part2_en_markdown")):
             with self.subTest(lang=lang):
@@ -186,7 +236,7 @@ class RecentLessonTests(unittest.TestCase):
                                     for p in lesson["teaching"]["vi"][key]), 1200)
 
     def test_bproad_walkthrough_expands_block_a_and_keeps_one_primary_source(self):
-        pillar, day = PILLARS[9], "2026-11-25"
+        pillar, day = PILLARS[9], RECENT_EDITION_DATE
         lesson = build_recent_lesson(pillar, day)
         self.assertEqual(lesson["primary_source"]["pmid"], "43020520")
         for lang, field, heading in (
@@ -233,9 +283,9 @@ class RecentLessonTests(unittest.TestCase):
                                     for p in lesson["teaching"]["vi"][key]), 1200)
 
     def test_attr_cm_walkthrough_keeps_depth_and_its_own_mechanism_heading(self):
-        lesson = build_recent_lesson(PILLARS[7], "2026-11-29")
+        lesson = _archived_briefing("ebm-2026-12-03-p8-focused")
         self.assertEqual(lesson["primary_source"]["pmid"], "42669065")
-        validate_lesson(lesson, PILLARS[7], "2026-11-29")
+        validate_lesson(lesson, PILLARS[7], lesson["date"], recorded=True)
         for lang, field, heading in (("vi", "part1_vi_markdown", "Vì sao TTR lắng đọng làm tổn thương tim"),
                                      ("en", "part2_en_markdown", "How transthyretin damages the heart")):
             with self.subTest(lang=lang):
@@ -251,7 +301,7 @@ class RecentLessonTests(unittest.TestCase):
                                     for p in lesson["teaching"]["vi"][key]), 1200)
 
     def test_recorded_walkthrough_rejects_partial_and_mismatched_depth(self):
-        pillar, day = PILLARS[2], "2026-11-28"
+        pillar, day = PILLARS[2], RECENT_EDITION_DATE
         lesson = build_recent_lesson(pillar, day)
         del lesson["teaching"]["en"]["mechanism"]
         with self.assertRaisesRegex(ValueError, "Incomplete en walkthrough"):
@@ -263,9 +313,9 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_af_pci_walkthrough_keeps_depth_in_block_a(self):
         pillar, day = PILLARS[3], "2026-11-29"
-        lesson = build_recent_lesson(pillar, day)
+        lesson = _archived_briefing("ebm-2026-11-29-p4-focused")
         self.assertEqual(lesson["primary_source"]["pmid"], "42669062")
-        validate_lesson(lesson, pillar, day)
+        validate_lesson(lesson, pillar, day, recorded=True)
         for lang, field, minimum, mechanism in (
             ("vi", "part1_vi_markdown", 1200, "Vì sao cần cân bằng huyết khối và chảy máu"),
             ("en", "part2_en_markdown", 800, "Why thrombosis and bleeding must be balanced"),
@@ -285,11 +335,12 @@ class RecentLessonTests(unittest.TestCase):
                                             for p in notes[key]), minimum)
 
     def test_arni_walkthrough_is_published_in_the_pillar_five_fallback(self):
-        pillar, day = PILLARS[4], "2026-11-30"
+        import fetch_daily_ebm as app
+        pillar, day = PILLARS[4], RECENT_EDITION_DATE
         lesson = build_recent_lesson(pillar, day)
         validate_lesson(lesson, pillar, day)
         data = Path(__file__).resolve().parents[1] / "data" / "briefings.js"
-        bundle = json.loads(data.read_text(encoding="utf-8").split("window.EBM_BRIEFINGS_DATA = ", 1)[1].strip().removesuffix(";"))
+        bundle = app.parse_briefings_bundle(data.read_text(encoding="utf-8"))
         template = bundle["focused_lessons"]["5"]
         self.assertEqual(template, build_recent_lesson(pillar, RECENT_EDITION_DATE))
         self.assertEqual(lesson["primary_source"]["pmid"], "43012096")
@@ -358,7 +409,7 @@ class RecentLessonTests(unittest.TestCase):
         self.assertTrue(lesson["quiz_items"])
 
     def test_staree_walkthrough_keeps_trial_results_distinct(self):
-        lesson = build_recent_lesson(PILLARS[1], "2026-11-27")
+        lesson = _archived_briefing("ebm-2026-11-27-p2-focused")
         self.assertEqual(lesson["primary_source"]["pmid"], "42670961")
         self.assertEqual(lesson["primary_source"]["kind"], "landmark_rct")
         for lang, field, mechanism, rates, survival in (
@@ -384,7 +435,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_staree_short_answer_reports_cardiovascular_hazard_ratio(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[1], "2026-11-27")
+        lesson = _archived_briefing("ebm-2026-11-27-p2-focused")
         for lang, question, estimate, interval in (
             ("en", "What was the hazard ratio for major cardiovascular events in STAREE?", "0.70", "0.61 to 0.82"),
             ("vi", "STAREE tỉ số nguy cơ biến cố tim mạch", "0,70", "0,61–0,82"),
@@ -396,7 +447,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_quizzes_quote_the_pubmed_abstract_and_guidelines_wait_for_physician_lines(self):
         for pillar in PILLARS:
-            lesson = build_recent_lesson(pillar, "2026-11-26")
+            lesson = build_recent_lesson(pillar, RECENT_EDITION_DATE)
             source = lesson["primary_source"]
             with self.subTest(pid=pillar["id"]):
                 if source["kind"] == "guideline" and "source_url" not in source:
@@ -417,44 +468,44 @@ class RecentLessonTests(unittest.TestCase):
         line = {"text": "Example recommendation for [[2]] groups.", "class": "I", "level": "A", "locator": "Table 4"}
         with patch.dict(recent_lessons.PHYSICIAN_LINES, {SOURCES[5]["id"]: (line,)}), \
                 patch.dict(SOURCES, {5: {**SOURCES[5], "kind": "guideline", "quiz": (), "physician_lines": (line,)}}):
-            lesson = build_recent_lesson(pillar, "2026-11-26")
+            lesson = build_recent_lesson(pillar, RECENT_EDITION_DATE)
             self.assertEqual(lesson["source_excerpts"][0]["class"], "I")
             self.assertEqual(lesson["quiz_items"][0]["answer"], "2")
-            validate_lesson(lesson, pillar, "2026-11-26", recorded=True)
+            validate_lesson(lesson, pillar, RECENT_EDITION_DATE, recorded=True)
             broken = copy.deepcopy(lesson)
             broken["source_excerpts"][0]["locator"] = " "
             with self.assertRaises(ValueError):
-                validate_lesson(broken, pillar, "2026-11-26", recorded=True)
+                validate_lesson(broken, pillar, RECENT_EDITION_DATE, recorded=True)
 
     def test_archived_lessons_survive_a_catalog_version_bump(self):
-        lesson = build_recent_lesson(PILLARS[1], "2026-11-26")
-        with patch("pipeline.validate_lesson.RECENT_LESSON_VERSION", 6), \
-                patch.dict("pipeline.validate_lesson.WINDOW_DAYS_BY_VERSION", {6: 60}):
-            validate_lesson(lesson, PILLARS[1], "2026-11-26", recorded=True)
+        lesson = build_recent_lesson(PILLARS[1], RECENT_EDITION_DATE)
+        with patch("pipeline.validate_lesson.RECENT_LESSON_VERSION", 7), \
+                patch.dict("pipeline.validate_lesson.WINDOW_DAYS_BY_VERSION", {7: 60}):
+            validate_lesson(lesson, PILLARS[1], RECENT_EDITION_DATE, recorded=True)
             with self.assertRaises(ValueError):
-                validate_lesson(lesson, PILLARS[1], "2026-11-26")
+                validate_lesson(lesson, PILLARS[1], RECENT_EDITION_DATE)
         widened = copy.deepcopy(lesson)
         widened["primary_source"]["window_days"] = 100
         with self.assertRaises(ValueError):
-            validate_lesson(widened, PILLARS[1], "2026-11-26", recorded=True)
+            validate_lesson(widened, PILLARS[1], RECENT_EDITION_DATE, recorded=True)
 
     def test_local_chat_does_not_grade_pasted_questions_on_recent_lessons(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[6], "2026-11-26")
+        lesson = build_recent_lesson(PILLARS[6], RECENT_EDITION_DATE)
         query = "Which is true about antibiotic duration in endocarditis?\nA. Longer\nB. Response-tailored\nC. None\nD. All"
         for lang, notice in (("en", "does not grade"), ("vi", "không chấm")):
             answer, _ = app._compose_deterministic_ebm_answer(query, [lesson], [], lang)
             self.assertIn(notice, answer)
             self.assertNotRegex(answer, r"(?i)\b(correct answer|đáp án đúng)\b")
         with patch.dict(SOURCES, {3: {**SOURCES[3], "kind": "guideline", "quiz": ()}}):
-            guideline = build_recent_lesson(PILLARS[2], "2026-11-26")
+            guideline = build_recent_lesson(PILLARS[2], RECENT_EDITION_DATE)
         answer, _ = app._compose_deterministic_ebm_answer(query, [guideline], [], "en")
         self.assertIn("no quiz until a physician", answer)
         self.assertNotIn("Use the lesson quiz", answer)
 
     def test_local_chat_reads_both_pci_teaching_blocks(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         sections = json.loads((Path(__file__).parent / "fixtures" / "chat_teaching_sections.json").read_text())
         for lang, notes in sections.items():
             lesson["teaching"][lang].update(notes)
@@ -551,7 +602,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_chat_returns_trial_counts_in_the_requested_language(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         for lang, question, estimate in (
             ("en", "How many trials were included in the PCI meta-analysis?", r"\b28 trials\b"),
             ("en", "How many RCTs were included in the PCI meta-analysis?", r"\b28 trials\b"),
@@ -574,7 +625,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_direct_chat_keeps_pci_effect_and_mechanism_answers(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         for lang, question, expected in (
             ("en", "What was the relative risk of target lesion failure in imaging-guided PCI?", "RR 0.72"),
             ("vi", "Nguy cơ tương đối của thất bại tổn thương đích trong PCI là bao nhiêu?", "RR 0,72"),
@@ -586,7 +637,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_trial_counts_accept_numbers_written_as_words(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[3], "2026-11-25")
+        lesson = _archived_briefing("ebm-2026-11-29-p4-focused")
         for suffix in ("", "\nA. First\nB. Second\nC. Third\nD. Fourth"):
             answer, _ = app._compose_deterministic_ebm_answer(
                 "How many trials were included in the AF-PCI meta-analysis?" + suffix,
@@ -597,7 +648,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_chat_keeps_pci_mortality_results_ahead_of_overlapping_abstract(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         for lang, question, expected in (
             ("en", "PCI imaging all-cause mortality?", "all-cause mortality 0.82"),
             ("en", "cardiac mortality?", "cardiac mortality 0.73"),
@@ -615,7 +666,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_can_find_reported_absolute_event_rates(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[1], "2026-11-27")
+        lesson = _archived_briefing("ebm-2026-11-27-p2-focused")
         options = "\nA. First\nB. Second\nC. Third\nD. Fourth"
         for lang, question, evidence in (
             ("en", "What was the reported absolute risk of serious adverse events in STAREE?", "Serious adverse events were 2.7% in each group"),
@@ -627,7 +678,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_distinguishes_af_pci_major_bleeding_from_ischemic_composite(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[3], "2026-11-29")
+        lesson = _archived_briefing("ebm-2026-11-29-p4-focused")
         options = "\nA. First\nB. Second\nC. Third\nD. Fourth"
         for lang, question, expected in (
             ("en", "What was the hazard ratio for major bleeding with DOAC plus P2Y12 compared with VKA plus DAPT?",
@@ -652,7 +703,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_returns_conversion_requirements_and_reported_rr(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         for lang, question, requirement, estimate in (
             ("en", "How can absolute benefit be calculated using a relative risk of target lesion failure?", "requires a baseline risk", "RR 0.72"),
             ("en", "How can absolute benefit for target lesion failure be calculated using the pooled relative risk?", "requires a baseline risk", "RR 0.72"),
@@ -669,7 +720,7 @@ class RecentLessonTests(unittest.TestCase):
 
     def test_local_chat_preserves_study_limits_for_subgroup_conversions(self):
         import fetch_daily_ebm as app
-        lesson = build_recent_lesson(PILLARS[2], "2026-11-28")
+        lesson = _archived_briefing("ebm-2026-11-28-p3-focused")
         for lang, question, requirement in (
             ("en", "How do I calculate absolute benefit for complex lesions using the pooled relative risk?", "requires a baseline risk"),
             ("vi", "Tính lợi ích tuyệt đối ở nhóm tổn thương phức tạp từ nguy cơ tương đối gộp như thế nào?", "cần biết nguy cơ nền"),
@@ -738,7 +789,7 @@ class RecentLessonTests(unittest.TestCase):
             with self.subTest(lang=lang):
                 answer, _ = app._compose_deterministic_ebm_answer(question + "\nA. First\nB. Second\nC. Third\nD. Fourth", [lesson], [], lang)
                 self.assertIn(expected, answer)
-        poet = next(b for b in build_recent_templates(PILLARS).values() if b["primary_source"].get("pmid") == "42663314")
+        poet = _archived_briefing("ebm-2026-12-02-p7-focused")
         for lang, question, expected in (
             ("en", "How many patients were assigned to the tailored arm in POET II?", "255 tailored"),
             ("vi", "POET II có bao nhiêu người được phân vào nhóm điều chỉnh?", "255 điều chỉnh"),
@@ -750,7 +801,7 @@ class RecentLessonTests(unittest.TestCase):
     def test_local_chat_answers_poet_ii_antibiotic_free_days(self):
         import fetch_daily_ebm as app
 
-        lesson = build_recent_lesson(PILLARS[6], "2026-12-02")
+        lesson = _archived_briefing("ebm-2026-12-02-p7-focused")
         for lang, question, expected in (
             ("en", "How many antibiotic-free days did POET II find?", "13 additional days alive without antibiotics"),
             ("en", "How many days alive without antibiotics did POET II report?", "13 additional days alive without antibiotics"),

@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from clinical_mcq import validated_source_items
-from fetch_daily_ebm import PILLARS, get_pillar_for_date
+from fetch_daily_ebm import PILLARS, get_pillar_for_date, parse_briefings_bundle
 from focused_lessons import (
     GATE_START_DATE, GUIDELINE_SOCIETIES, TEACHING_MIN_VERSION, TEACHING_START_DATE,
     _citation_url, build_focused_lesson, focused_markdown, select_guideline,
@@ -380,9 +380,8 @@ BUNDLE_ASSIGNMENT = "window.EBM_BRIEFINGS_DATA = "
 
 
 def _parse_bundle(raw):
-    _, marker, payload = raw.partition(BUNDLE_ASSIGNMENT)
-    _require(marker, "Briefing bundle assignment is missing")
-    return json.loads(payload.strip().removesuffix(";"))
+    _require(BUNDLE_ASSIGNMENT in raw, "Briefing bundle assignment is missing")
+    return parse_briefings_bundle(raw)
 
 
 def _read_bundle(path):

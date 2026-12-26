@@ -557,8 +557,8 @@ const quiet = () => {};
   const afQuote = "DOAC plus P2Y12 inhibitor reduced intracranial hemorrhage compared with VKA plus DAPT (0.21, 0.07-0.64).";
   const afData = {window: {}};
   vm.runInNewContext(fs.readFileSync(require.resolve("../data/briefings.js"), "utf8"), afData);
-  const afTheory = Object.values(afData.window.EBM_BRIEFINGS_DATA.focused_lessons)
-    .find(b => b.primary_source.pmid === afPmid);
+  const afTheory = afData.window.EBM_BRIEFINGS_DATA.briefings
+    .find(b => b.primary_source?.pmid === afPmid);
   const afLesson = {...lesson, primary_source: {...lesson.primary_source, pmid: afPmid},
     quiz_items: afTheory.quiz_items.map(row =>
       row.answer === "0.21" ? withTheoryBlank(row, "0.64", ["0.60", "0.62", "0.66"]) : row),
