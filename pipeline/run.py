@@ -33,12 +33,12 @@ def publish_files(connection, run_date, source_status, output_dir):
         from (
             select *, row_number() over (
                 partition by source
-                order by relevance_score desc, evidence_score desc, source_date desc nulls last, evidence_id
+                order by (evidence_score + relevance_score) desc, evidence_score desc, source_date desc nulls last, evidence_id
             ) as position
             from evidence
         )
         where position <= 10
-        order by relevance_score desc, evidence_score desc, source_date desc nulls last, evidence_id
+        order by (evidence_score + relevance_score) desc, evidence_score desc, source_date desc nulls last, evidence_id
     """)
     columns = [column[0] for column in result.description]
     items = [dict(zip(columns, row)) for row in result.fetchall()]

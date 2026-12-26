@@ -3252,7 +3252,7 @@ class EBMRequestHandler(SimpleHTTPRequestHandler):
                 pid_val = int(raw_pid) if raw_pid and str(raw_pid).isdigit() else get_pillar_for_date(datetime.date.today())["id"]
                 days_val = int(raw_days) if raw_days and str(raw_days).isdigit() else 90
                 from crawl_cardiology_news import crawl_latest_guidelines
-                items = crawl_latest_guidelines(pid_val, max_results=5, min_year=2026, days_back=days_val)
+                items = crawl_latest_guidelines(pid_val, max_results=5, min_year=None, days_back=days_val)
                 self._send_json(200, {"ok": True, "pillar_id": pid_val, "days_back": days_val, "guidelines": items})
             except Exception as exc:
                 self._send_json(500, {"ok": False, "error": str(exc)})

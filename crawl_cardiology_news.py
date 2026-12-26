@@ -551,11 +551,19 @@ def build_crawled_briefing(pillar: dict, articles: list) -> dict:
 
 REPUTABLE_GUIDELINE_JOURNALS = (
     '("Eur Heart J"[Journal] OR "Circulation"[Journal] OR "J Am Coll Cardiol"[Journal] '
+    'OR "JAMA"[Journal] OR "JAMA Cardiol"[Journal] OR "N Engl J Med"[Journal] OR "Lancet"[Journal] '
     'OR "Hypertension"[Journal] OR "Eur J Prev Cardiol"[Journal] OR "Europace"[Journal] '
-    'OR "Eur J Heart Fail"[Journal] OR "J Arrhythm"[Journal] OR "J Hypertens"[Journal] '
-    'OR "Hypertens Res"[Journal] OR "J Formos Med Assoc"[Journal] OR "Can J Cardiol"[Journal] '
-    'OR "Circ J"[Journal] OR "Curr Cardiol Rep"[Journal] OR "Curr Atheroscler Rep"[Journal] '
-    'OR "Am J Kidney Dis"[Journal] OR "J Hosp Med"[Journal] OR "JACC Adv"[Journal] '
+    'OR "Eur J Heart Fail"[Journal] OR "Heart"[Journal] OR "Heart Rhythm"[Journal] '
+    'OR "J Card Fail"[Journal] OR "JACC Heart Fail"[Journal] OR "JACC Cardiovasc Interv"[Journal] '
+    'OR "JACC Clin Electrophysiol"[Journal] OR "JACC Cardiovasc Imaging"[Journal] '
+    'OR "Eur Heart J Cardiovasc Imaging"[Journal] OR "Circ Heart Fail"[Journal] '
+    'OR "Circ Arrhythm Electrophysiol"[Journal] OR "Circ Cardiovasc Interv"[Journal] '
+    'OR "J Arrhythm"[Journal] OR "J Hypertens"[Journal] OR "Hypertens Res"[Journal] '
+    'OR "J Formos Med Assoc"[Journal] OR "Can J Cardiol"[Journal] OR "Circ J"[Journal] '
+    'OR "Curr Cardiol Rep"[Journal] OR "Curr Atheroscler Rep"[Journal] '
+    'OR "Am J Kidney Dis"[Journal] OR "Kidney Int"[Journal] OR "Diabetes Care"[Journal] '
+    'OR "Ann Intern Med"[Journal] OR "Ann Thorac Surg"[Journal] OR "J Thorac Cardiovasc Surg"[Journal] '
+    'OR "Eur Respir J"[Journal] OR "Chest"[Journal] OR "J Hosp Med"[Journal] OR "JACC Adv"[Journal] '
     'OR "Eur Heart J Suppl"[Journal] OR "Eur J Cardiothorac Surg"[Journal] '
     'OR "Eur Heart J Acute Cardiovasc Care"[Journal] OR "Catheter Cardiovasc Interv"[Journal] '
     'OR "BMC Nephrol"[Journal] OR "Heart Lung Circ"[Journal] OR "J Cardiovasc Comput Tomogr"[Journal])'
@@ -578,15 +586,135 @@ _MONTH_MAP = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
     "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
 }
+_MONTH_NAMES = {v: k.title() for k, v in _MONTH_MAP.items()}
+_BAD_GUIDELINE_PUB_TYPES = {
+    "comment",
+    "letter",
+    "published erratum",
+    "retracted publication",
+    "retraction of publication",
+    "news",
+}
+
+
+def _parse_month(month_raw: str) -> int:
+    s = (month_raw or "").strip()
+    if not s:
+        return 0
+    if s.isdigit():
+        num = int(s)
+        return num if 1 <= num <= 12 else 0
+    return _MONTH_MAP.get(s[:3].lower(), 0)
+
+
+def _extract_article_dates(art, today: datetime.date) -> tuple[int, int, int, str, str]:
+    """
+    Extract the most complete, newest valid publication date across Electronic,
+    epublish, JournalIssue/PubDate, and PubMed/Entrez history records.
+    Returns (year_num, month_num, day_num, published_date_iso, pubdate_display).
+    """
+    candidates: list[tuple[int, int, datetime.date, int, int, int, str]] = []
+
+    def _add_candidate(year_raw: str, month_raw: str, day_raw: str, source_rank: int) -> None:
+        ys = (year_raw or "").strip()
+        if not ys.isdigit():
+            return
+        y = int(ys)
+        if not (1950 <= y <= today.year + 2):
+            return
+        m = _parse_month(month_raw)
+        ds = (day_raw or "").strip()
+        d = int(ds) if ds.isdigit() and 1 <= int(ds) <= 31 else 0
+        if m == 0:
+            d = 0
+        completeness = (2 if m else 0) + (1 if d else 0)
+        safe_m = m or 1
+        safe_d = d or 1
+        try:
+            dt_obj = datetime.date(y, safe_m, safe_d)
+        except ValueError:
+            try:
+                dt_obj = datetime.date(y, safe_m, 1)
+                d = 0
+                completeness = 2 if m else 0
+            except ValueError:
+                return
+        if m and d:
+            display = f"{y} {_MONTH_NAMES[m]} {d:02d}"
+            iso = f"{y:04d}-{m:02d}-{d:02d}"
+        elif m:
+            display = f"{y} {_MONTH_NAMES[m]}"
+            iso = f"{y:04d}-{m:02d}-01"
+        else:
+            display = f"{y}"
+            iso = f"{y:04d}-01-01"
+        candidates.append((completeness, source_rank, dt_obj, y, m, d, f"{iso}|{display}"))
+
+    # 1. ArticleDate[@DateType='Electronic'] (highest preference for exact Epub date)
+    for el in art.findall(".//Article/ArticleDate[@DateType='Electronic']"):
+        _add_candidate(
+            el.findtext("Year") or "",
+            el.findtext("Month") or "",
+            el.findtext("Day") or "",
+            4,
+        )
+
+    # 2. PubMedPubDate[@PubStatus='epublish']
+    for el in art.findall(".//PubmedData/History/PubMedPubDate[@PubStatus='epublish']"):
+        _add_candidate(
+            el.findtext("Year") or "",
+            el.findtext("Month") or "",
+            el.findtext("Day") or "",
+            3,
+        )
+
+    # 3. JournalIssue/PubDate (fallback to MedlineDate parsing)
+    pub_date_el = art.find(".//Article/Journal/JournalIssue/PubDate")
+    if pub_date_el is not None:
+        ys = (pub_date_el.findtext("Year") or "").strip()
+        ms = (pub_date_el.findtext("Month") or "").strip()
+        ds = (pub_date_el.findtext("Day") or "").strip()
+        medline_date = (pub_date_el.findtext("MedlineDate") or "").strip()
+        if ys:
+            _add_candidate(ys, ms, ds, 2)
+        elif medline_date:
+            m_yr = re.search(r"\b(19\d{2}|20\d{2})\b", medline_date)
+            m_mo = re.search(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b", medline_date, flags=re.IGNORECASE)
+            if m_yr:
+                _add_candidate(m_yr.group(1), m_mo.group(1) if m_mo else "", "", 2)
+
+    # 4. PubMedPubDate[@PubStatus='pubmed'] / [@PubStatus='entrez']
+    for status, rank in (("pubmed", 1), ("entrez", 0)):
+        for el in art.findall(f".//PubmedData/History/PubMedPubDate[@PubStatus='{status}']"):
+            _add_candidate(
+                el.findtext("Year") or "",
+                el.findtext("Month") or "",
+                el.findtext("Day") or "",
+                rank,
+            )
+
+    if not candidates:
+        iso = today.isoformat()
+        return (today.year, today.month, today.day, iso, f"{today.year} {_MONTH_NAMES[today.month]} {today.day:02d}")
+
+    # Prefer non-future dates (<= today + 45d), fullest date (Y-M-D > Y-M > Y), then electronic/epublish rank, then newest date
+    best = max(candidates, key=lambda c: (c[2] <= today + datetime.timedelta(days=45), c[0], c[1], c[2]))
+    iso, display = best[6].split("|", 1)
+    return (best[3], best[4], best[5], iso, display)
 
 
 def _detect_guideline_society(title: str, journal: str = "") -> str:
     t = title or ""
+    t_low = t.lower()
     if "ESC/EACTS" in t:
         return "ESC / EACTS"
     if "ESC/EAS" in t:
         return "ESC / EAS"
-    if "ESC/ERA" in t or ("chronic kidney disease" in t.lower() and ("ESC" in t or journal == "Eur Heart J")):
+    if "ESC/ERS" in t:
+        return "ESC / ERS"
+    if "ESC/ESH" in t:
+        return "ESC / ESH"
+    if "ESC/ERA" in t or ("chronic kidney disease" in t_low and ("ESC" in t or journal == "Eur Heart J")):
         return "ESC / ERA"
     if "AHA/ACC/ESC/WHF" in t:
         return "AHA / ACC / ESC / WHF"
@@ -594,11 +722,53 @@ def _detect_guideline_society(title: str, journal: str = "") -> str:
         return "AHA / ACC"
     if "ACC/AHA" in t or "American College of Cardiology/American Heart Association" in t:
         return "ACC / AHA"
+    if "VA/DoD" in t or "VA/DOD" in t:
+        return "VA/DoD"
+    if "KDIGO" in t:
+        return "KDIGO"
     if "EACTS" in t:
         return "EACTS"
+    if "EACVI" in t:
+        return "EACVI"
+    if "EHRA" in t:
+        return "EHRA"
+    if "EAPCI" in t:
+        return "EAPCI"
+    if re.search(r"\bHFA\b", t):
+        return "HFA"
+    if re.search(r"\bHRS\b", t) or "Heart Rhythm Society" in t:
+        return "HRS"
+    if "HFSA" in t or "Heart Failure Society of America" in t:
+        return "HFSA"
+    if "SCAI" in t:
+        return "SCAI"
+    if re.search(r"\bSTS\b", t):
+        return "STS"
+    if "AATS" in t:
+        return "AATS"
+    if re.search(r"\bERS\b", t) or "European Respiratory Society" in t:
+        return "ERS"
+    if re.search(r"\bNICE\b", t):
+        return "NICE"
+    if re.search(r"\bADA\b", t) or "American Diabetes Association" in t:
+        return "ADA"
+    if re.search(r"\bACP\b", t) or "American College of Physicians" in t:
+        return "ACP"
+    if re.search(r"\bESH\b", t) or "European Society of Hypertension" in t:
+        return "ESH"
+    if re.search(r"\bEAS\b", t) or "European Atherosclerosis Society" in t:
+        return "EAS"
+    if re.search(r"\bWHF\b", t) or "World Heart Federation" in t:
+        return "WHF"
+    if re.search(r"\bASE\b", t) or "American Society of Echocardiography" in t:
+        return "ASE"
+    if "SCCT" in t:
+        return "SCCT"
+    if "SCMR" in t:
+        return "SCMR"
     if "ISH" in t or "International Society of Hypertension" in t:
         return "ISH"
-    if "THS" in t or "Taiwan hypertension society" in t.lower():
+    if "THS" in t or "Taiwan hypertension society" in t_low:
         return "THS"
     if "APHRS" in t or "Asia Pacific Heart Rhythm Society" in t:
         return "APHRS"
@@ -608,7 +778,7 @@ def _detect_guideline_society(title: str, journal: str = "") -> str:
         return "JCS / JHFS"
     if "KDOQI" in t:
         return "KDOQI / AHA / ACC"
-    if "UK kidney" in t.lower():
+    if "UK kidney" in t_low:
         return "UKKA"
     if "PERT Consortium" in t:
         return "PERT Consortium / AHA"
@@ -621,13 +791,52 @@ def _detect_guideline_society(title: str, journal: str = "") -> str:
     return "International Cardiology Society"
 
 
-def _score_guideline_candidate(item: dict) -> tuple:
-    """Rank newest 3-month (Aug-Nov 2026) official society guidelines/statements highest."""
+def _normalize_guideline_title(title: str) -> str:
+    """Normalize guideline titles to collapse co-published copies across journals."""
+    t = (title or "").lower()
+    t = re.sub(r"\s*[:\-–—]\s*(?:an?\s+)?executive summary\b.*$", "", t)
+    t = re.sub(r"\s*[:\-–—]\s*a report of the .*?$", "", t)
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    return t
+
+
+def _deduplicate_guidelines(candidates: list[dict]) -> list[dict]:
+    """Keep the highest-scored record per normalized title, preserving co-published PMIDs."""
+    kept: list[dict] = []
+    by_key: dict[str, dict] = {}
+    for item in candidates:
+        key = _normalize_guideline_title(item.get("title", "")) or item.get("pmid", "")
+        existing = by_key.get(key)
+        if existing is None:
+            record = dict(item)
+            record["co_published_pmids"] = []
+            by_key[key] = record
+            kept.append(record)
+        else:
+            pmid = item.get("pmid")
+            if pmid and pmid != existing.get("pmid") and pmid not in existing["co_published_pmids"]:
+                existing["co_published_pmids"].append(pmid)
+    return kept
+
+
+def _score_guideline_candidate(item: dict, reference_date: datetime.date | None = None) -> tuple:
+    """
+    Rank official guidelines by (authority_tier, date_ordinal, priority, pmid):
+      Tier 3: Official Practice Guideline / Focused Update
+      Tier 2: Official Society Consensus / Scientific Statement
+      Tier 1: Executive Summary / Ten Commandments / Key Updates / Society Commentary
+      Tier 0: Other / Secondary commentary
+    """
     title_low = (item.get("title") or "").lower()
     journal = item.get("source") or ""
     year = int(item.get("year") or 0)
     month = int(item.get("month_num") or 0)
+    day = int(item.get("day_num") or 0)
     pub_types = item.get("pub_types") or []
+    pub_types_low = {pt.strip().lower() for pt in pub_types if pt}
+
+    if pub_types_low & _BAD_GUIDELINE_PUB_TYPES:
+        return (-1, 0, 0, 0)
 
     is_correction = any(
         bad in title_low
@@ -635,7 +844,10 @@ def _score_guideline_candidate(item: dict) -> tuple:
             "correction to",
             "correction:",
             "corrigendum",
+            "erratum",
+            "expression of concern",
             "withdrawn",
+            "retracted",
             "reply to",
             "author correction",
             "large language model",
@@ -646,22 +858,6 @@ def _score_guideline_candidate(item: dict) -> tuple:
     if is_correction:
         return (-1, 0, 0, 0)
 
-    is_primary_gl = (
-        "Practice Guideline" in pub_types
-        or "Guideline" in pub_types
-        or bool(re.search(r"^(?:\d{4}\s+)?[\w/]+\s+guidelines?\s+(?:for|on)\s+", title_low))
-        or "focused update of" in title_low
-        or "guideline for the" in title_low
-        or "guidelines for the" in title_low
-        or "guideline on the" in title_low
-        or "guidelines on cardiac" in title_low
-        or "guidelines (part" in title_low
-        or "expert consensus" in title_low
-        or "scientific statement" in title_low
-        or "consensus statement" in title_low
-        or "consensus document" in title_low
-        or "position paper" in title_low
-    )
     is_secondary = any(
         w in title_low
         for w in (
@@ -681,14 +877,91 @@ def _score_guideline_candidate(item: dict) -> tuple:
             "g ital cardiol",
         )
     )
-    if item.get("source") in ("G Ital Cardiol (Rome)", "Zhonghua Xin Xue Guan Bing Za Zhi"):
+    if journal in ("G Ital Cardiol (Rome)", "Zhonghua Xin Xue Guan Bing Za Zhi"):
         is_secondary = True
+
+    is_executive_summary = "executive summary" in title_low
+    is_tier3_gl = (
+        not is_secondary
+        and not is_executive_summary
+        and (
+            "practice guideline" in pub_types_low
+            or "guideline" in pub_types_low
+            or "clinical practice guideline" in title_low
+            or "focused update" in title_low
+            or bool(re.search(r"^(?:\d{4}\s+)?[\w/]+\s+guidelines?\s+(?:for|on)\s+", title_low))
+            or "guideline for the" in title_low
+            or "guidelines for the" in title_low
+            or "guideline on the" in title_low
+            or "guidelines on cardiac" in title_low
+            or "guidelines (part" in title_low
+        )
+    )
+    is_tier2_consensus = (
+        not is_secondary
+        and any(
+            k in title_low
+            for k in (
+                "scientific statement",
+                "clinical consensus statement",
+                "expert consensus decision pathway",
+                "expert consensus",
+                "consensus statement",
+                "consensus document",
+                "consensus recommendation",
+                "position paper",
+            )
+        )
+    )
+    is_tier1_summary = (
+        not is_secondary
+        and any(
+            k in title_low
+            for k in (
+                "executive summary",
+                "ten commandments",
+                "10 commandments",
+                "key updates",
+                "key highlights",
+                "top 10",
+                "comparison of",
+                "kdoqi commentary",
+                "pert consortium",
+            )
+        )
+    )
+
+    if is_tier3_gl:
+        authority_tier = 3
+    elif is_tier2_consensus:
+        authority_tier = 2
+    elif is_tier1_summary:
+        authority_tier = 1
+    else:
+        authority_tier = 0
 
     is_flagship_journal = journal in (
         "Eur Heart J",
         "Circulation",
         "J Am Coll Cardiol",
+        "JAMA",
+        "JAMA Cardiol",
+        "N Engl J Med",
+        "Lancet",
         "Hypertension",
+        "Heart",
+        "Heart Rhythm",
+        "Europace",
+        "Eur J Heart Fail",
+        "J Card Fail",
+        "JACC Heart Fail",
+        "JACC Cardiovasc Interv",
+        "JACC Clin Electrophysiol",
+        "JACC Cardiovasc Imaging",
+        "Eur Heart J Cardiovasc Imaging",
+        "Circ Heart Fail",
+        "Circ Arrhythm Electrophysiol",
+        "Circ Cardiovasc Interv",
         "J Hypertens",
         "Hypertens Res",
         "J Arrhythm",
@@ -696,27 +969,36 @@ def _score_guideline_candidate(item: dict) -> tuple:
         "Circ J",
         "Eur J Prev Cardiol",
         "Eur J Cardiothorac Surg",
+        "Ann Thorac Surg",
+        "J Thorac Cardiovasc Surg",
+        "Eur Respir J",
+        "Chest",
+        "Kidney Int",
+        "Diabetes Care",
+        "Ann Intern Med",
         "J Formos Med Assoc",
         "Am J Kidney Dis",
         "JACC Adv",
     )
 
     priority = 0
-    if is_primary_gl and not is_secondary:
-        priority += 18
+    if authority_tier >= 2:
+        priority += 18 if authority_tier == 3 else 14
         if any(
             k in title_low
             for k in (
                 "joint committee on clinical practice guidelines",
                 "developed by the task force",
                 "scientific statement",
+                "clinical consensus statement",
+                "expert consensus decision pathway",
                 "expert consensus",
                 "guidelines for",
                 "guidelines on",
             )
         ):
             priority += 8
-    elif ("ten commandments" in title_low or "10 commandments" in title_low or "key updates" in title_low or "key highlights" in title_low or "top 10" in title_low or "comparison of" in title_low or "kdoqi commentary" in title_low or "pert consortium" in title_low) and not is_secondary:
+    elif authority_tier == 1:
         priority += 10
     elif not is_secondary:
         priority += 3
@@ -727,57 +1009,69 @@ def _score_guideline_candidate(item: dict) -> tuple:
     if item.get("has_abstract"):
         priority += 1
 
-    # Penalize papers about old <=2024 guidelines when they don't mention 2026
-    old_ref = re.search(r"\b20(1[0-9]|2[0-4])\b", title_low)
-    has_2026 = bool(re.search(r"\b202[6-9]\b", title_low))
-    if old_ref and not has_2026:
+    # Dynamic stale-year penalty relative to reference_date
+    ref_year = (reference_date or datetime.date.today()).year
+    title_years = [int(y) for y in re.findall(r"\b(20\d{2})\b", title_low)]
+    has_old_ref = any(y <= ref_year - 2 for y in title_years)
+    has_recent_ref = any(y >= ref_year - 1 for y in title_years)
+    if has_old_ref and not has_recent_ref:
+        authority_tier = max(0, authority_tier - 2)
         priority -= 14
 
-    return (year, month, priority, int(item.get("pmid", "0") or 0))
+    date_ordinal = year * 10000 + month * 100 + day
+    pmid_int = int(item.get("pmid", "0")) if str(item.get("pmid", "")).isdigit() else 0
+    return (authority_tier, date_ordinal, priority, pmid_int)
 
 
 def crawl_latest_guidelines(
     pillar_id: int,
     max_results: int = 5,
-    min_year: int = 2026,
+    min_year: int | None = None,
     days_back: int = 90,
+    allow_widen: bool = True,
+    today: datetime.date | None = None,
 ) -> list[dict]:
     """
     Live-crawls official Cardiology Society guidelines, scientific statements, and
-    expert consensus documents published strictly within the LAST 3 MONTHS (`days_back=90`,
-    Aug–Nov 2026 relative to today's clock) from NCBI PubMed E-utilities.
-    Never returns old 2024 or 2025 publications.
+    expert consensus documents from NCBI PubMed E-utilities using both Publication
+    and Entrez dates so Epub-ahead-of-print guidelines appear immediately.
+    Progressively widens the search window when fewer than `max_results` Tier >= 2
+    guidelines are found in the initial window.
     """
     topic_q = PILLAR_GUIDELINE_QUERIES.get(
         pillar_id,
         '("ESC Guidelines"[Title] OR "AHA/ACC"[Title] OR "ACC/AHA"[Title])',
     )
-    today = datetime.date.today()
-    min_pub_year = max(2026, int(min_year or 2026))
-    start_date = max(today - datetime.timedelta(days=days_back), datetime.date(min_pub_year, 1, 1))
-    start_dt = start_date.strftime("%Y/%m/%d")
-    end_dt = (today + datetime.timedelta(days=45)).strftime("%Y/%m/%d")
-    date_filter = f'("{start_dt}"[Date - Publication] : "{end_dt}"[Date - Publication])'
+    ref_today = today or datetime.date.today()
+    min_pub_year = int(min_year) if min_year is not None else None
+    requested_cutoff_iso = (ref_today - datetime.timedelta(days=days_back)).isoformat()
+    end_dt = (ref_today + datetime.timedelta(days=45)).strftime("%Y/%m/%d")
+
     type_filter = (
         '("Practice Guideline"[Publication Type] OR "Guideline"[Publication Type] '
-        'OR "Guideline"[Title] OR "Guidelines"[Title] OR "Focused Update"[Title] '
-        'OR "Expert Consensus"[Title] OR "Scientific Statement"[Title] '
-        'OR "Consensus Statement"[Title] OR "Consensus Document"[Title] '
-        'OR "Position Paper"[Title] OR "Ten Commandments"[Title] OR "10 commandments"[Title]) '
+        'OR "Clinical Practice Guideline"[Title] OR "Guideline"[Title] OR "Guidelines"[Title] '
+        'OR "Focused Update"[Title] OR "Clinical Consensus Statement"[Title] '
+        'OR "Expert Consensus Decision Pathway"[Title] OR "Expert Consensus"[Title] '
+        'OR "Scientific Statement"[Title] OR "Consensus Statement"[Title] '
+        'OR "Consensus Document"[Title] OR "Consensus Recommendation"[Title] '
+        'OR "Position Paper"[Title] OR "Executive Summary"[Title] '
+        'OR "Ten Commandments"[Title] OR "10 commandments"[Title]) '
         'NOT "Correction to"[Title] NOT "Correction:"[Title] NOT "Corrigendum"[Title] '
-        'NOT "WITHDRAWN"[Title] NOT "Author Correction"[Title] NOT "Reply"[Title] '
-        'NOT "Large Language Model"[Title] NOT "ChatGPT"[Title] NOT "2024 ESC"[Title]'
+        'NOT "Erratum"[Title] NOT "Expression of Concern"[Title] NOT "WITHDRAWN"[Title] NOT "Retracted"[Title] '
+        'NOT "Author Correction"[Title] NOT "Reply"[Title] '
+        'NOT "Large Language Model"[Title] NOT "ChatGPT"[Title] '
+        'NOT ("Comment"[Publication Type] OR "Letter"[Publication Type] '
+        'OR "Published Erratum"[Publication Type] OR "Retracted Publication"[Publication Type] '
+        'OR "News"[Publication Type])'
     )
 
-    queries_to_try = [
-        f"({topic_q}) AND {REPUTABLE_GUIDELINE_JOURNALS} AND {type_filter} AND {date_filter}",
-        f"({topic_q}) AND {type_filter} AND {date_filter}",
-    ]
-
-    def _urlopen_retry(req_url: str, timeout: int = 12) -> bytes:
+    def _urlopen_retry(req_url: str, data: bytes | None = None, timeout: int = 12) -> bytes:
         for attempt in range(3):
             try:
-                req = urllib.request.Request(req_url, headers={"User-Agent": "DailyLearningHeart/2.0"})
+                headers = {"User-Agent": "DailyLearningHeart/2.0"}
+                if data is not None:
+                    headers["Content-Type"] = "application/x-www-form-urlencoded"
+                req = urllib.request.Request(req_url, data=data, headers=headers)
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
                     return resp.read()
             except urllib.error.HTTPError as he:
@@ -786,124 +1080,152 @@ def crawl_latest_guidelines(
                     continue
                 raise
 
-    id_list: list[str] = []
+    windows = [days_back]
+    if allow_widen:
+        w2 = max(days_back * 2, 180)
+        if w2 > windows[-1]:
+            windows.append(w2)
+        if 365 > windows[-1]:
+            windows.append(365)
+
+    fetched_by_pmid: dict[str, dict] = {}
     seen_ids: set[str] = set()
-    for idx_q, q in enumerate(queries_to_try):
-        try:
-            esearch_url = (
-                "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?"
-                f"db=pubmed&term={urllib.parse.quote(q)}&retmode=json&retmax=15&sort=pub+date"
-            )
-            if idx_q > 0:
-                time.sleep(0.35)
-            data = json.loads(_urlopen_retry(esearch_url, timeout=12).decode("utf-8"))
-            for pid in data.get("esearchresult", {}).get("idlist", []):
-                if pid not in seen_ids:
-                    seen_ids.add(pid)
-                    id_list.append(pid)
-            if len(id_list) >= max_results:
-                break
-        except Exception as exc:
-            print(f"[Guideline Crawler Warning] esearch failed for Pillar #{pillar_id}: {exc}", file=sys.stderr)
 
-    if not id_list:
-        return []
-
-    try:
-        time.sleep(0.35)
-        efetch_url = (
-            "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?"
-            f"db=pubmed&id={','.join(id_list[:15])}&retmode=xml"
+    for win_idx, win_days in enumerate(windows):
+        start_date = ref_today - datetime.timedelta(days=win_days)
+        if min_pub_year is not None:
+            start_date = max(start_date, datetime.date(min_pub_year, 1, 1))
+        start_dt = start_date.strftime("%Y/%m/%d")
+        date_filter = (
+            f'(("{start_dt}"[Date - Publication] : "{end_dt}"[Date - Publication]) '
+            f'OR ("{start_dt}"[Date - Entrez] : "{end_dt}"[Date - Entrez]))'
         )
-        root = ET.fromstring(_urlopen_retry(efetch_url, timeout=18))
-        candidates: list[dict] = []
+        queries_to_try = [
+            f"({topic_q}) AND {REPUTABLE_GUIDELINE_JOURNALS} AND {type_filter} AND {date_filter}",
+            f"({topic_q}) AND {type_filter} AND {date_filter}",
+        ]
 
-        for art in root.findall(".//PubmedArticle"):
-            pmid = (art.findtext(".//MedlineCitation/PMID") or "").strip()
-            if not pmid:
-                continue
-            title_el = art.find(".//Article/ArticleTitle")
-            title = "".join(title_el.itertext()).strip().rstrip(".") if title_el is not None else ""
-            if not title:
-                continue
-
-            journal_ta = (art.findtext(".//MedlineCitation/MedlineJournalInfo/MedlineTA") or "").strip()
-            journal_el = art.find(".//Article/Journal/ISOAbbreviation") or art.find(".//Article/Journal/Title")
-            journal = journal_ta or (journal_el.text.strip() if journal_el is not None and journal_el.text else "PubMed")
-
-            year_str = (art.findtext(".//Article/Journal/JournalIssue/PubDate/Year") or "").strip()
-            month_str = (art.findtext(".//Article/Journal/JournalIssue/PubDate/Month") or "").strip()
-            day_str = (art.findtext(".//Article/Journal/JournalIssue/PubDate/Day") or "").strip()
-            medline_date = (art.findtext(".//Article/Journal/JournalIssue/PubDate/MedlineDate") or "").strip()
-            if not year_str and medline_date:
-                m_yr = re.search(r"(20\d{2})", medline_date)
-                if m_yr:
-                    year_str = m_yr.group(1)
-            if not year_str:
-                m_ty = re.search(r"\b(202[5-9]|203\d)\b", title)
-                year_str = m_ty.group(1) if m_ty else str(today.year)
-
+        new_ids: list[str] = []
+        for idx_q, q in enumerate(queries_to_try):
             try:
-                year_num = int(year_str)
-            except ValueError:
-                year_num = today.year
-
-            month_num = _MONTH_MAP.get(month_str[:3].lower(), 0) if month_str else 0
-            pubdate = " ".join(x for x in (year_str, month_str, day_str) if x) or medline_date or year_str
-
-            vol = (art.findtext(".//Article/Journal/JournalIssue/Volume") or "").strip()
-            pages = (art.findtext(".//Article/Pagination/MedlinePgn") or "").strip()
-
-            doi = ""
-            for aid in art.findall(".//PubmedData/ArticleIdList/ArticleId"):
-                if aid.attrib.get("IdType") == "doi" and aid.text:
-                    doi = aid.text.strip()
+                esearch_url = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
+                form_data = urllib.parse.urlencode({
+                    "db": "pubmed",
+                    "term": q,
+                    "retmode": "json",
+                    "retmax": "40",
+                    "sort": "pub date",
+                }).encode("utf-8")
+                if win_idx > 0 or idx_q > 0:
+                    time.sleep(0.35)
+                data = json.loads(_urlopen_retry(esearch_url, data=form_data, timeout=12).decode("utf-8"))
+                for pid in data.get("esearchresult", {}).get("idlist", []):
+                    if pid not in seen_ids:
+                        seen_ids.add(pid)
+                        new_ids.append(pid)
+                if len(new_ids) >= max_results:
                     break
+            except Exception as exc:
+                print(f"[Guideline Crawler Warning] esearch failed for Pillar #{pillar_id}: {exc}", file=sys.stderr)
 
-            pub_types = [
-                pt.text.strip()
-                for pt in art.findall(".//Article/PublicationTypeList/PublicationType")
-                if pt.text
-            ]
+        to_fetch = new_ids[: max(0, 30 - len(fetched_by_pmid))]
+        if to_fetch:
+            try:
+                time.sleep(0.35)
+                efetch_url = (
+                    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?"
+                    f"db=pubmed&id={','.join(to_fetch)}&retmode=xml"
+                )
+                root = ET.fromstring(_urlopen_retry(efetch_url, timeout=18))
 
-            sections: dict[str, str] = {}
-            full_abs_parts: list[str] = []
-            for ab in art.findall(".//Article/Abstract/AbstractText"):
-                lbl = (ab.attrib.get("Label") or ab.attrib.get("NlmCategory") or "SUMMARY").upper()
-                txt = "".join(ab.itertext()).strip()
-                if txt:
-                    sections[lbl] = (sections.get(lbl, "") + " " + txt).strip()
-                    full_abs_parts.append(txt)
-            full_abstract = "\n\n".join(full_abs_parts)
+                for art in root.findall(".//PubmedArticle"):
+                    pmid = (art.findtext(".//MedlineCitation/PMID") or "").strip()
+                    if not pmid:
+                        continue
+                    title_el = art.find(".//Article/ArticleTitle")
+                    title = "".join(title_el.itertext()).strip().rstrip(".") if title_el is not None else ""
+                    if not title:
+                        continue
 
-            title_year_match = re.search(r"\b(202[6-9]|203\d)\b", title)
-            display_year = int(title_year_match.group(1)) if title_year_match else year_num
+                    journal_ta = (art.findtext(".//MedlineCitation/MedlineJournalInfo/MedlineTA") or "").strip()
+                    journal_el = art.find(".//Article/Journal/ISOAbbreviation") or art.find(".//Article/Journal/Title")
+                    journal = journal_ta or (journal_el.text.strip() if journal_el is not None and journal_el.text else "PubMed")
 
-            item = {
-                "pmid": pmid,
-                "title": title,
-                "society": _detect_guideline_society(title, journal),
-                "source": journal,
-                "pubdate": pubdate,
-                "year": max(year_num, display_year),
-                "month_num": month_num,
-                "volume": vol,
-                "pages": pages,
-                "doi": doi,
-                "url": f"https://doi.org/{doi}" if doi else f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
-                "pub_types": pub_types,
-                "sections": sections,
-                "full_abstract": full_abstract,
-                "has_abstract": bool(full_abstract),
-            }
-            if year_num >= min_pub_year and _score_guideline_candidate(item)[0] >= min_pub_year:
-                candidates.append(item)
+                    year_num, month_num, day_num, published_date, pubdate = _extract_article_dates(art, ref_today)
 
-        candidates.sort(key=_score_guideline_candidate, reverse=True)
-        return candidates[:max_results]
-    except Exception as exc:
-        print(f"[Guideline Crawler Warning] efetch failed for Pillar #{pillar_id}: {exc}", file=sys.stderr)
-        return []
+                    vol = (art.findtext(".//Article/Journal/JournalIssue/Volume") or "").strip()
+                    pages = (art.findtext(".//Article/Pagination/MedlinePgn") or "").strip()
+
+                    doi = ""
+                    for aid in art.findall(".//PubmedData/ArticleIdList/ArticleId"):
+                        if aid.attrib.get("IdType") == "doi" and aid.text:
+                            doi = aid.text.strip()
+                            break
+
+                    pub_types = [
+                        pt.text.strip()
+                        for pt in art.findall(".//Article/PublicationTypeList/PublicationType")
+                        if pt.text
+                    ]
+
+                    sections: dict[str, str] = {}
+                    full_abs_parts: list[str] = []
+                    for ab in art.findall(".//Article/Abstract/AbstractText"):
+                        lbl = (ab.attrib.get("Label") or ab.attrib.get("NlmCategory") or "SUMMARY").upper()
+                        txt = "".join(ab.itertext()).strip()
+                        if txt:
+                            sections[lbl] = (sections.get(lbl, "") + " " + txt).strip()
+                            full_abs_parts.append(txt)
+                    full_abstract = "\n\n".join(full_abs_parts)
+
+                    title_years = [int(y) for y in re.findall(r"\b(20[0-3]\d)\b", title)]
+                    guideline_year = max(title_years) if title_years else None
+
+                    item = {
+                        "pmid": pmid,
+                        "title": title,
+                        "society": _detect_guideline_society(title, journal),
+                        "source": journal,
+                        "pubdate": pubdate,
+                        "published_date": published_date,
+                        "year": year_num,
+                        "month_num": month_num,
+                        "day_num": day_num,
+                        "guideline_year": guideline_year,
+                        "within_window": published_date >= requested_cutoff_iso,
+                        "volume": vol,
+                        "pages": pages,
+                        "doi": doi,
+                        "url": f"https://doi.org/{doi}" if doi else f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
+                        "pub_types": pub_types,
+                        "sections": sections,
+                        "full_abstract": full_abstract,
+                        "has_abstract": bool(full_abstract),
+                    }
+                    score = _score_guideline_candidate(item, reference_date=ref_today)
+                    if score[0] < 0:
+                        continue
+                    if min_pub_year is not None and year_num < min_pub_year:
+                        continue
+                    item["authority_tier"] = score[0]
+                    fetched_by_pmid[pmid] = item
+            except Exception as exc:
+                print(f"[Guideline Crawler Warning] efetch failed for Pillar #{pillar_id}: {exc}", file=sys.stderr)
+
+        tier2_count = sum(1 for it in fetched_by_pmid.values() if it["authority_tier"] >= 2)
+        if not allow_widen:
+            break
+        if win_idx == 0 and tier2_count >= max_results:
+            break
+        if win_idx == 1 and tier2_count >= 1:
+            break
+
+    ranked = sorted(
+        fetched_by_pmid.values(),
+        key=lambda it: _score_guideline_candidate(it, reference_date=ref_today),
+        reverse=True,
+    )
+    return _deduplicate_guidelines(ranked)[:max_results]
 
 
 def refresh_guideline_briefing(

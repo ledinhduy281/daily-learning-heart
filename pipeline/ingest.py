@@ -40,24 +40,50 @@ def get_json(url, params):
 
 def fetch_pubmed(run_date):
     start = run_date - dt.timedelta(days=90)
+    guideline_start = run_date - dt.timedelta(days=180)
     common = {"db": "pubmed", "retmode": "json", "tool": "daily_learning_heart"}
     if email := os.environ.get("NCBI_EMAIL"):
         common["email"] = email
-    search = get_json(NCBI + "esearch.fcgi", {
-        **common, "retmax": 60, "sort": "pub date",
-        "term": '(cardiovascular diseases[MeSH Terms] OR cardiology[tiab] OR '
-                'heart failure[tiab] OR atrial fibrillation[tiab] OR coronary artery[tiab] OR '
-                'hypertension[tiab] OR cardiomyopathy[tiab] OR dyslipidemia[tiab])',
-        "datetype": "pdat", "mindate": start.strftime("%Y/%m/%d"), "maxdate": run_date.strftime("%Y/%m/%d"),
+    topic_term = (
+        '(cardiovascular diseases[MeSH Terms] OR cardiology[tiab] OR '
+        'heart failure[tiab] OR atrial fibrillation[tiab] OR coronary artery[tiab] OR '
+        'hypertension[tiab] OR cardiomyopathy[tiab] OR dyslipidemia[tiab])'
+    )
+    guideline_type_term = (
+        '("Practice Guideline"[Publication Type] OR "Guideline"[Publication Type] OR '
+        '"Clinical Practice Guideline"[Title] OR "Guidelines"[Title] OR "Focused Update"[Title] OR '
+        '"Scientific Statement"[Title] OR "Clinical Consensus Statement"[Title] OR '
+        '"Expert Consensus"[Title] OR "Consensus Statement"[Title] OR "Position Paper"[Title]) '
+        'NOT ("Comment"[Publication Type] OR "Letter"[Publication Type] OR '
+        '"Published Erratum"[Publication Type] OR "Retracted Publication"[Publication Type] '
+        'OR "Expression of Concern"[Title])'
+    )
+    gl_start_str = guideline_start.strftime("%Y/%m/%d")
+    end_str = run_date.strftime("%Y/%m/%d")
+    gl_date_term = (
+        f'(("{gl_start_str}"[pdat] : "{end_str}"[pdat]) OR '
+        f'("{gl_start_str}"[edat] : "{end_str}"[edat]))'
+    )
+    guideline_search = get_json(NCBI + "esearch.fcgi", {
+        **common, "retmax": 35, "sort": "pub date",
+        "term": f"{topic_term} AND {guideline_type_term} AND {gl_date_term}",
     })
-    ids = search["esearchresult"]["idlist"]
-    if not isinstance(ids, list):
+    time.sleep(0.4)
+    general_search = get_json(NCBI + "esearch.fcgi", {
+        **common, "retmax": 50, "sort": "pub date",
+        "term": topic_term,
+        "datetype": "pdat", "mindate": start.strftime("%Y/%m/%d"), "maxdate": end_str,
+    })
+    gl_ids = guideline_search["esearchresult"]["idlist"]
+    gen_ids = general_search["esearchresult"]["idlist"]
+    if not isinstance(gl_ids, list) or not isinstance(gen_ids, list):
         raise ValueError("PubMed returned an invalid ID list")
+    ids = list(dict.fromkeys([*gl_ids, *gen_ids]))
     summary = None
     if ids:
         time.sleep(0.4)
         summary = get_json(NCBI + "esummary.fcgi", {**common, "id": ",".join(ids)})
-    return {"search": search, "summary": summary}
+    return {"search": general_search, "guideline_search": guideline_search, "summary": summary}
 
 
 def fetch_trials(run_date):
@@ -91,7 +117,7 @@ def fetch_fda(run_date):
 def as_date(value):
     if not isinstance(value, str):
         return None
-    for pattern in ("%Y-%m-%d", "%Y%m%d"):
+    for pattern in ("%Y-%m-%d", "%Y%m%d", "%Y/%m/%d", "%Y %b %d"):
         try:
             return dt.datetime.strptime(value.strip(), pattern).date()
         except ValueError:
@@ -109,7 +135,9 @@ def pubmed_records(payload):
         item = result[uid]
         if "error" in item:
             continue
-        yield (uid, item["title"], as_date(item.get("sortpubdate", "").split(" ")[0].replace("/", "-")),
+        source_date = (as_date(item.get("sortpubdate", "").split(" ")[0].replace("/", "-"))
+                       or as_date(item.get("epubdate", "")))
+        yield (uid, item["title"], source_date,
                item.get("source") or item.get("fulljournalname"), ", ".join(item.get("pubtype", [])),
                " ".join(item.get("pubtype", [])), f"https://pubmed.ncbi.nlm.nih.gov/{uid}/")
 

@@ -24,14 +24,27 @@ classified as (
         case
             when source = 'openfda' then 'drug_label'
             when source = 'clinicaltrials' then 'trial_registry'
-            when regexp_matches(lower(study_type), 'guideline') then 'guideline'
-            when regexp_matches(lower(study_type), 'meta-analysis|systematic review') then 'evidence_synthesis'
-            when regexp_matches(lower(study_type), 'randomized controlled trial') then 'randomized_trial'
-            when regexp_matches(lower(study_type), 'clinical trial|observational study') then 'clinical_study'
+            when regexp_matches(lower(concat_ws(' ', coalesce(study_type, ''), title)), '\b(erratum|correction|corrigendum|retract|expression of concern|comment|commentary|interpretation|editorial|letter|reply)\b')
+                then 'other_publication'
+            when regexp_matches(lower(coalesce(study_type, '')), 'guideline') then 'guideline'
+            when regexp_matches(lower(title), 'practice guideline|\bguidelines?\b\s+(for|on|of)\b|focused update|scientific statement|clinical consensus statement|expert consensus|consensus statement|consensus document|position paper')
+                then 'guideline'
+            when regexp_matches(lower(coalesce(study_type, '')), 'meta-analysis|systematic review') then 'evidence_synthesis'
+            when regexp_matches(lower(title), 'systematic review|meta-analysis')
+                then 'evidence_synthesis'
+            when regexp_matches(lower(coalesce(study_type, '')), 'randomized controlled trial') then 'randomized_trial'
+            when regexp_matches(lower(title), 'randomi[sz]ed (controlled )?trial')
+                then 'randomized_trial'
+            when regexp_matches(lower(coalesce(study_type, '')), 'clinical trial|observational study') then 'clinical_study'
             else 'other_publication'
         end as evidence_type,
         case
-            when lower(journal) in ('n engl j med', 'lancet', 'jama', 'circulation', 'j am coll cardiol', 'eur heart j')
+            when lower(journal) in (
+                'n engl j med', 'lancet', 'jama', 'jama cardiol', 'circulation', 'j am coll cardiol',
+                'eur heart j', 'eur j heart fail', 'hypertension', 'europace', 'heart rhythm',
+                'jacc heart fail', 'jacc cardiovasc interv', 'eur j prev cardiol',
+                'eur j cardiothorac surg', 'kidney int', 'heart'
+            )
                 then 'selected_journal'
             when journal is not null then 'other_journal'
             else 'not_applicable'
