@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "sources": {
     "pubmed": {
       "status": "ok",
@@ -16,38 +16,6 @@
     }
   },
   "items": [
-    {
-      "evidence_id": "pubmed:42240859",
-      "source": "pubmed",
-      "source_id": "42240859",
-      "pmid": "42240859",
-      "title": "Bridging the gap: adapting heart failure guidelines for resource-limited settings: A European Journal of Heart Failure expert consensus document.",
-      "source_date": "2026-12-22",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/42240859/",
-      "journal": "Eur J Heart Fail",
-      "study_type": "Journal Article, Consensus Statement",
-      "topic": "heart_failure",
-      "evidence_type": "guideline",
-      "journal_tier": "selected_journal",
-      "evidence_score": 100,
-      "relevance_score": 100
-    },
-    {
-      "evidence_id": "pubmed:42397084",
-      "source": "pubmed",
-      "source_id": "42397084",
-      "pmid": "42397084",
-      "title": "Prevention of heart failure in women: an expert consensus statement on sex-specific risk factors.",
-      "source_date": "2026-12-22",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/42397084/",
-      "journal": "Eur J Heart Fail",
-      "study_type": "Journal Article, Consensus Statement, Review",
-      "topic": "heart_failure",
-      "evidence_type": "guideline",
-      "journal_tier": "selected_journal",
-      "evidence_score": 100,
-      "relevance_score": 100
-    },
     {
       "evidence_id": "pubmed:43223309",
       "source": "pubmed",
@@ -129,6 +97,22 @@
       "relevance_score": 100
     },
     {
+      "evidence_id": "pubmed:43257538",
+      "source": "pubmed",
+      "source_id": "43257538",
+      "pmid": "43257538",
+      "title": "HRS scientific statement on the use of artificial intelligence in the journey of a patient with atrial fibrillation.",
+      "source_date": "2027-08-01",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43257538/",
+      "journal": "Heart Rhythm",
+      "study_type": "Journal Article, Practice Guideline",
+      "topic": "arrhythmia",
+      "evidence_type": "guideline",
+      "journal_tier": "selected_journal",
+      "evidence_score": 100,
+      "relevance_score": 60
+    },
+    {
       "evidence_id": "pubmed:42661426",
       "source": "pubmed",
       "source_id": "42661426",
@@ -170,6 +154,22 @@
       "source_url": "https://pubmed.ncbi.nlm.nih.gov/42822640/",
       "journal": "J Card Fail",
       "study_type": "Journal Article, Practice Guideline",
+      "topic": "heart_failure",
+      "evidence_type": "guideline",
+      "journal_tier": "other_journal",
+      "evidence_score": 90,
+      "relevance_score": 60
+    },
+    {
+      "evidence_id": "pubmed:43044709",
+      "source": "pubmed",
+      "source_id": "43044709",
+      "pmid": "43044709",
+      "title": "When to refer - guidelines for approaching transfers to centers of excellence in cardiogenic shock.",
+      "source_date": "2027-02-01",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43044709/",
+      "journal": "Curr Probl Cardiol",
+      "study_type": "Journal Article, Review",
       "topic": "heart_failure",
       "evidence_type": "guideline",
       "journal_tier": "other_journal",
