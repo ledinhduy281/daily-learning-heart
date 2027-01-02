@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2027-01-01",
+  "date": "2027-01-02",
   "sources": {
     "pubmed": {
       "status": "ok",
@@ -161,20 +161,20 @@
       "relevance_score": 100
     },
     {
-      "evidence_id": "pubmed:43245103",
+      "evidence_id": "pubmed:42822640",
       "source": "pubmed",
-      "source_id": "43245103",
-      "pmid": "43245103",
-      "title": "Left atrial hypertension and postcapillary pulmonary hypertension in infants, children, and young adults with congenital and acquired heart diseases. 2026 consensus statement from the European Pediatric Pulmonary Vascular Disease Network (EPPVDN), endorsed by AEPC, EACTS, ESPR, ISHLT, PASCAR, PCS and PICS.",
-      "source_date": "2026-12-22",
-      "source_url": "https://pubmed.ncbi.nlm.nih.gov/43245103/",
-      "journal": "J Heart Lung Transplant",
+      "source_id": "42822640",
+      "pmid": "42822640",
+      "title": "2026 iCARDIO Alliance Global Implementation Guidelines on Heart Failure.",
+      "source_date": "2027-10-13",
+      "source_url": "https://pubmed.ncbi.nlm.nih.gov/42822640/",
+      "journal": "J Card Fail",
       "study_type": "Journal Article, Practice Guideline",
-      "topic": "pulmonary_vascular_aortic",
+      "topic": "heart_failure",
       "evidence_type": "guideline",
       "journal_tier": "other_journal",
       "evidence_score": 90,
-      "relevance_score": 100
+      "relevance_score": 60
     },
     {
       "evidence_id": "clinicaltrials:NCT01321073",
